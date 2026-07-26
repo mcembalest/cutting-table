@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cutting Table — seamless textile press</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="studio">
+
+  <header class="masthead">
+    <div class="nameplate">
+      <span class="plate-mark" aria-hidden="true"></span>
+      <span class="plate-name">CUTTING</span>
+      <span class="plate-model">TABLE</span>
+    </div>
+    <p class="masthead-note">source → tile → fabric</p>
+  </header>
+
+  <main class="bench" id="workspace">
+
+    <!-- SOURCE: always stays beside the live result -->
+    <section class="rail source-pane" aria-label="Source and crop">
+      <div class="block">
+        <p class="label">Image</p>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="image/png,image/jpeg" hidden>
+          <span id="dropLabel">Drop a PNG or JPEG, or click to choose</span>
+        </label>
+      </div>
+
+      <div class="block" id="cropWrap" hidden>
+        <p class="label">Crop</p>
+        <div class="cropframe"><canvas id="crop"></canvas></div>
+        <div class="field">
+          <label for="cropSize">size</label>
+          <input type="range" id="cropSize" min="10" max="100" value="82">
+          <output id="cropSizeVal">82%</output>
+        </div>
+        <div class="btnrow">
+          <button type="button" id="autoTrim" class="ghost">Auto-trim</button>
+          <button type="button" id="resetCrop" class="ghost">Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- THE BOLT: live result stays in view while the source frame moves -->
+    <section class="bolt" id="bolt" aria-label="Live pattern result">
+      <div class="bolt-head">
+        <div>
+          <p class="label">Live result</p>
+          <p class="result-name" id="resultName">Waiting for an image</p>
+        </div>
+        <div class="readout" id="matchReadout">
+          <span class="dot" id="matchDot"></span>
+          <span class="readout-label" id="matchLabel">no image</span>
+        </div>
+      </div>
+
+      <!-- welcome / empty state: shown until an image is loaded -->
+      <div class="welcome" id="welcome">
+        <svg class="welcome-mark" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+          <rect x="9" y="9" width="45" height="45" rx="9" stroke="var(--indigo)" stroke-width="1.5" opacity=".35"/>
+          <rect x="26" y="26" width="45" height="45" rx="9" stroke="var(--indigo)" stroke-width="1.5"/>
+          <circle cx="48.5" cy="48.5" r="3" fill="var(--thread)"/>
+        </svg>
+        <h2>Start with a photo of your fabric</h2>
+        <p>Move the crop over the source, choose a method, and see the print update beside it.</p>
+        <button type="button" class="solid welcome-btn" id="welcomeBtn">Choose a photo</button>
+        <p class="welcome-hint">or drop it anywhere here</p>
+      </div>
+
+      <div class="frame" id="frame" hidden>
+        <div class="corner"></div>
+        <div class="ruler ruler-top" id="rulerTop"></div>
+        <div class="ruler ruler-left" id="rulerLeft"></div>
+        <div class="cloth">
+          <canvas id="hero"></canvas>
+        </div>
+      </div>
+
+      <div class="boltbar" id="boltbar" hidden>
+        <div class="field wide">
+          <label for="reps">repeat</label>
+          <input type="range" id="reps" min="2" max="6" value="3">
+          <output id="repsVal">3 × 3</output>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="seams">
+          <span>show seams</span>
+        </label>
+      </div>
+
+      <!-- the piece she picks → one folded tile → the printed cloth -->
+      <div class="stages" id="stages" hidden aria-label="From your piece to the printed cloth">
+        <figure class="stage" id="stagePieceFig">
+          <canvas id="stagePiece" width="128" height="128"></canvas>
+          <figcaption>the piece</figcaption>
+        </figure>
+        <span class="stagearrow" id="stageArrow1" aria-hidden="true">→</span>
+        <figure class="stage">
+          <canvas id="stageTile" width="128" height="128"></canvas>
+          <figcaption>one tile</figcaption>
+        </figure>
+        <span class="stagearrow" aria-hidden="true">→</span>
+        <figure class="stage">
+          <canvas id="stageFabric" width="128" height="128"></canvas>
+          <figcaption>the print</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- METHOD + OUTPUT: one method panel at a time -->
+    <aside class="control-pane" id="controlPane" aria-label="Pattern and output controls" hidden>
+      <div class="block mode-switch" id="modeTabs" hidden>
+        <p class="label">Method</p>
+        <div class="mode-tabs" role="tablist" aria-label="Pattern method">
+          <button type="button" class="mode-tab active" data-control-view="generate" role="tab" aria-selected="true">Generate</button>
+          <button type="button" class="mode-tab" data-control-view="symmetry" role="tab" aria-selected="false">Symmetry</button>
+          <button type="button" class="mode-tab" data-control-view="scatter" role="tab" aria-selected="false">Scatter</button>
+        </div>
+      </div>
+
+      <div class="control-stage">
+      <div class="block" id="genBlock" hidden>
+        <p class="label">Generate a clean print</p>
+        <div class="choices row" id="layoutRow">
+          <label class="choice slim"><input type="radio" name="layout" value="allover" checked><span class="choice-body"><b>All-over</b></span></label>
+          <label class="choice slim"><input type="radio" name="layout" value="damask"><span class="choice-body"><b>Damask</b></span></label>
+          <label class="choice slim"><input type="radio" name="layout" value="hexagon"><span class="choice-body"><b>Hexagon</b></span></label>
+          <label class="choice slim"><input type="radio" name="layout" value="triangle"><span class="choice-body"><b>Triangle</b></span></label>
+        </div>
+        <div class="field" id="strengthField" hidden>
+          <label for="strength">structure</label>
+          <input type="range" id="strength" min="0" max="100" value="30">
+          <output id="strengthVal">subtle</output>
+        </div>
+        <button type="button" class="solid genbtn" id="genBtn">Generate clean pattern</button>
+        <p class="genstatus" id="genStatus">Redraws your fabric as a clean, seamless print — no drape, no blur. Generate a few and pick your favourite.</p>
+        <div class="genresults" id="genResults" hidden aria-label="Generated patterns — pick one"></div>
+      </div>
+
+      <div class="block" id="methodBlock" hidden>
+        <p class="label">Symmetry rhythm</p>
+        <div class="sigrid" id="sigrid"></div>
+      </div>
+
+      <div class="block" id="scatterBlock" hidden>
+        <input type="radio" name="method" value="scatter" id="scatterMethod" hidden>
+        <p class="label" id="motifLabel">Motifs</p>
+        <div class="field">
+          <label for="keyTol">lift</label>
+          <input type="range" id="keyTol" min="12" max="90" value="42">
+          <output id="keyTolVal">42</output>
+        </div>
+        <div class="motifstrip" id="motifStrip"></div>
+        <div class="field">
+          <label for="ground">ground</label>
+          <input type="color" id="ground" value="#f2ede4">
+          <button type="button" id="groundReset" class="ghost tiny">from photo</button>
+        </div>
+        <div class="choices row">
+          <label class="choice slim"><input type="radio" name="slayout" value="tossed" checked><span class="choice-body"><b>Tossed</b></span></label>
+          <label class="choice slim"><input type="radio" name="slayout" value="drop"><span class="choice-body"><b>Half-drop</b></span></label>
+        </div>
+        <div class="field">
+          <label for="sizeS">size</label>
+          <input type="range" id="sizeS" min="10" max="60" value="30">
+          <output id="sizeSVal">30%</output>
+        </div>
+        <div class="field">
+          <label for="densS">density</label>
+          <input type="range" id="densS" min="3" max="48" value="14">
+          <output id="densSVal">14</output>
+        </div>
+        <div class="field">
+          <label for="spinS">spin</label>
+          <input type="range" id="spinS" min="0" max="180" value="30">
+          <output id="spinSVal">±30°</output>
+        </div>
+        <div class="btnrow">
+          <button type="button" id="reroll" class="ghost">Shuffle</button>
+        </div>
+      </div>
+      </div>
+
+      <div class="block" id="sizeBlock" hidden>
+        <p class="label">Print size</p>
+        <div class="field num">
+          <label for="cm">tile</label>
+          <input type="number" id="cm" value="20" min="1" step="1">
+          <span class="suffix">cm wide</span>
+        </div>
+        <div class="field num">
+          <label for="dpi">detail</label>
+          <input type="number" id="dpi" value="300" min="72" step="1">
+          <span class="suffix">DPI</span>
+        </div>
+        <p class="export" id="exportLine"></p>
+        <div class="savegroup">
+          <span class="savelabel">one tile</span>
+          <button type="button" id="dlTilePng" class="solid" disabled>PNG</button>
+          <button type="button" id="dlTileJpg" class="solid" disabled>JPEG</button>
+        </div>
+        <div class="savegroup">
+          <span class="savelabel">repeated</span>
+          <button type="button" id="dlRepPng" class="solid" disabled>PNG</button>
+          <button type="button" id="dlRepJpg" class="solid" disabled>JPEG</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <canvas id="master" hidden></canvas>
+  <canvas id="work" hidden></canvas>
+  <canvas id="srcDisp" hidden></canvas>
+</div>
+
+<script src="orbifold.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

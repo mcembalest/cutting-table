@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cuttingtable",
+  "compatibility_date": "2026-07-04",
+  // Worker serves the static app (ASSETS) and POST /generate (image model).
+  // `npm run build:site` copies the app files into ./public.
+  // Set the key once: `wrangler secret put GEMINI_API_KEY`.
+  "main": "worker.mjs",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["FabricBackend"] },
+    { "tag": "v2", "deleted_classes": ["FabricBackend"] }
+  ]
+}

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flat-graphic prototype</title>
+<style>
+  body{margin:0;background:#e7e4dc;color:#1f1c18;font:14px/1.5 system-ui,sans-serif;padding:18px}
+  h1{font-size:16px;margin:0 0 12px}
+  .wrap{display:grid;grid-template-columns:250px 1fr;gap:18px;align-items:start}
+  .panel{background:#fcfbf8;border:1px solid #d7d2c7;border-radius:12px;padding:14px}
+  .row{display:flex;align-items:center;gap:8px;margin:8px 0}
+  label.k{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#847e72;width:70px;flex:none}
+  input[type=range]{flex:1}
+  output{font:12px ui-monospace,monospace;color:#847e72;min-width:34px}
+  .stages{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+  figure{margin:0;display:flex;flex-direction:column;gap:6px;align-items:center}
+  figcaption{font:10px ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:#847e72}
+  canvas{border:1px solid #d7d2c7;border-radius:6px;background:#f1efe8;image-rendering:auto}
+  .drop{border:1.5px dashed #d7d2c7;border-radius:8px;padding:12px;text-align:center;color:#847e72;cursor:pointer;font-size:13px}
+  button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #2a4269;background:#33517e;color:#fff;cursor:pointer;width:100%}
+  .modes{display:flex;gap:6px}
+  .modes label{flex:1;text-align:center;border:1px solid #d7d2c7;border-radius:8px;padding:7px;cursor:pointer;font-size:12px}
+  .modes input{display:none}.modes label:has(:checked){background:#eaeff6;border-color:#33517e;font-weight:600}
+  .status{font-size:12px;color:#847e72;margin-top:8px}
+</style></head>
+<body>
+<h1>Flat-graphic prototype — clean lines, organic, crisp at any zoom</h1>
+<div class="wrap">
+  <div class="panel">
+    <label class="drop" id="drop">Drop a fabric photo<input type="file" id="file" accept="image/*" hidden></label>
+    <div class="row"><label class="k" for="crop">crop</label><input type="range" id="crop" min="20" max="95" value="70"><output id="cropV">70%</output></div>
+    <div class="row"><label class="k" for="colors">colors</label><input type="range" id="colors" min="3" max="8" value="6"><output id="colorsV">6</output></div>
+    <div class="row"><label class="k" for="clean">clean</label><input type="range" id="clean" min="0" max="100" value="45"><output id="cleanV">45</output></div>
+    <div class="row"><label class="k">render</label>
+      <div class="modes">
+        <label><input type="radio" name="mode" value="flat" checked>Flat graphic</label>
+        <label><input type="radio" name="mode" value="photo">Photo</label>
+      </div>
+    </div>
+    <button id="reroll" style="margin-top:8px">New crop area</button>
+    <p class="status" id="status">Load an image.</p>
+  </div>
+  <div class="panel">
+    <div class="stages">
+      <figure><canvas id="cSrc" width="230" height="230"></canvas><figcaption>crop</figcaption></figure>
+      <figure><canvas id="cClean" width="230" height="230"></canvas><figcaption>flat print</figcaption></figure>
+      <figure><canvas id="cTile" width="230" height="230"></canvas><figcaption>one tile</figcaption></figure>
+    </div>
+    <div class="stages" style="margin-top:16px">
+      <figure><canvas id="cRep" width="360" height="360"></canvas><figcaption>the print (connects?)</figcaption></figure>
+      <figure><canvas id="cZoom" width="360" height="360"></canvas><figcaption>zoomed 3× (blurry?)</figcaption></figure>
+    </div>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let img=null, seed=3;
+const W=520, O=88;                       // tile working res + overlap margin
+
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)load(f);});
+$('drop').addEventListener('click',()=>$('file').click());
+['crop','colors','clean'].forEach(id=>$(id).addEventListener('input',()=>{sync();render();}));
+document.querySelectorAll('input[name=mode]').forEach(r=>r.addEventListener('change',render));
+$('reroll').addEventListener('click',()=>{seed=(Math.random()*1e9)|0;render();});
+function sync(){$('cropV').textContent=$('crop').value+'%';$('colorsV').textContent=$('colors').value;$('cleanV').textContent=$('clean').value;}
+function load(f){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{img=i;render();};i.src=r.result;};r.readAsDataURL(f);}
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+// ---- flatten (divide by blurred illumination) ----
+function boxBlur(src,w,h,r){let a=src,b=new Float32Array(w*h);
+  for(let pass=0;pass<2;pass++){
+    for(let y=0;y<h;y++){let s=0;const row=y*w;for(let x=-r;x<=r;x++)s+=a[row+Math.max(0,Math.min(w-1,x))];
+      for(let x=0;x<w;x++){b[row+x]=s/(2*r+1);s+=a[row+Math.max(0,Math.min(w-1,x+r+1))]-a[row+Math.max(0,Math.min(w-1,x-r))];}}
+    [a,b]=[b,a];
+    for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=a[Math.max(0,Math.min(h-1,y))*w+x];
+      for(let y=0;y<h;y++){b[y*w+x]=s/(2*r+1);s+=a[Math.max(0,Math.min(h-1,y+r+1))*w+x]-a[Math.max(0,Math.min(h-1,y-r))*w+x];}}
+    [a,b]=[b,a];}
+  return a;}
+function flatten(d,w,h){
+  const L=new Float32Array(w*h);for(let i=0,p=0;i<w*h;i++,p+=4)L[i]=0.299*d[p]+0.587*d[p+1]+0.114*d[p+2]+1;
+  const B=boxBlur(L,w,h,Math.max(4,Math.round(Math.min(w,h)/5)));
+  let m=0;for(let i=0;i<w*h;i++)m+=B[i];m/=w*h;
+  for(let i=0,p=0;i<w*h;i++,p+=4){const g=Math.max(0.6,Math.min(1.7,m/B[i]));for(let c=0;c<3;c++)d[p+c]=Math.max(0,Math.min(255,d[p+c]*g));}
+}
+
+// ---- 3x3 median (denoise, keep edges) ----
+function median3(d,w,h,passes){
+  for(let pass=0;pass<passes;pass++){
+    const o=Uint8ClampedArray.from(d);const win=new Float32Array(9);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      for(let c=0;c<3;c++){let n=0;
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          const xx=Math.max(0,Math.min(w-1,x+dx)),yy=Math.max(0,Math.min(h-1,y+dy));win[n++]=o[(yy*w+xx)*4+c];}
+        win.sort((a,b)=>a-b);d[(y*w+x)*4+c]=win[4];}
+    }
+  }
+}
+
+// ---- median-cut palette ----
+function palette(d,w,h,K){
+  const px=[];for(let i=0,p=0;i<w*h;i+=3,p+=12)px.push([d[p],d[p+1],d[p+2]]); // subsample
+  const box=a=>{const mn=[255,255,255],mx=[0,0,0];for(const q of a)for(let c=0;c<3;c++){if(q[c]<mn[c])mn[c]=q[c];if(q[c]>mx[c])mx[c]=q[c];}
+    const rng=[mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]];const lo=rng[0]>=rng[1]&&rng[0]>=rng[2]?0:rng[1]>=rng[2]?1:2;
+    const av=[0,0,0];for(const q of a)for(let c=0;c<3;c++)av[c]+=q[c];for(let c=0;c<3;c++)av[c]=Math.round(av[c]/a.length);
+    return{a,range:Math.max(...rng),lo,av};};
+  let boxes=[box(px)];
+  while(boxes.length<K){boxes.sort((a,b)=>b.range-a.range);const bx=boxes.shift();
+    if(bx.a.length<2){boxes.push(bx);break;}bx.a.sort((p,q)=>p[bx.lo]-q[bx.lo]);const m=bx.a.length>>1;
+    boxes.push(box(bx.a.slice(0,m)),box(bx.a.slice(m)));}
+  return boxes.map(b=>b.av);
+}
+function assign(d,w,h,pal){
+  const lab=new Int32Array(w*h);
+  for(let i=0,p=0;i<w*h;i++,p+=4){let bd=1e9,bi=0;
+    for(let k=0;k<pal.length;k++){const dr=d[p]-pal[k][0],dg=d[p+1]-pal[k][1],db=d[p+2]-pal[k][2];const e=dr*dr+dg*dg+db*db;if(e<bd){bd=e;bi=k;}}
+    lab[i]=bi;}
+  return lab;
+}
+
+// ---- remove specks: recolor small 4-conn comps to majority neighbour ----
+function clean(lab,w,h,minArea){
+  const comp=new Int32Array(w*h).fill(-1),stack=new Int32Array(w*h);let id=0;const areas=[],members=[];
+  for(let s=0;s<w*h;s++){if(comp[s]>=0)continue;const my=lab[s];let sp=0,a=0;const mem=[];stack[sp++]=s;comp[s]=id;
+    while(sp){const q=stack[--sp];mem.push(q);a++;const qx=q%w,qy=(q/w)|0;
+      if(qx>0&&comp[q-1]<0&&lab[q-1]===my){comp[q-1]=id;stack[sp++]=q-1;}
+      if(qx<w-1&&comp[q+1]<0&&lab[q+1]===my){comp[q+1]=id;stack[sp++]=q+1;}
+      if(qy>0&&comp[q-w]<0&&lab[q-w]===my){comp[q-w]=id;stack[sp++]=q-w;}
+      if(qy<h-1&&comp[q+w]<0&&lab[q+w]===my){comp[q+w]=id;stack[sp++]=q+w;}}
+    areas.push(a);members.push(mem);id++;}
+  for(let c=0;c<id;c++){if(areas[c]>=minArea)continue;const tally={};
+    for(const q of members[c]){const qx=q%w,qy=(q/w)|0;
+      const nb=[qx>0?q-1:-1,qx<w-1?q+1:-1,qy>0?q-w:-1,qy<h-1?q+w:-1];
+      for(const n of nb)if(n>=0&&comp[n]!==c)tally[lab[n]]=(tally[lab[n]]||0)+1;}
+    let best=-1,bn=-1;for(const k in tally)if(tally[k]>bn){bn=tally[k];best=+k;}
+    if(best>=0)for(const q of members[c])lab[q]=best;}
+}
+
+// ---- min-cut seam tiling on flat RGBA (G:(W+o)²) → W×H ----
+const d2=(d,i,j)=>{const a=d[i]-d[j],b=d[i+1]-d[j+1],c=d[i+2]-d[j+2];return a*a+b*b+c*c;};
+function seamV(err,n,o){const cost=new Float32Array(n*o),bk=new Int32Array(n*o);
+  for(let x=0;x<o;x++)cost[x]=err[x];
+  for(let y=1;y<n;y++)for(let x=0;x<o;x++){let b=cost[(y-1)*o+x],bx=x;
+    if(x>0&&cost[(y-1)*o+x-1]<b){b=cost[(y-1)*o+x-1];bx=x-1;}
+    if(x<o-1&&cost[(y-1)*o+x+1]<b){b=cost[(y-1)*o+x+1];bx=x+1;}
+    cost[y*o+x]=err[y*o+x]+b;bk[y*o+x]=bx;}
+  let bx=0,bc=1e30;for(let x=0;x<o;x++)if(cost[(n-1)*o+x]<bc){bc=cost[(n-1)*o+x];bx=x;}
+  const s=new Int32Array(n);for(let y=n-1;y>=0;y--){s[y]=bx;bx=bk[y*o+bx];}return s;}
+function organic(G,w,h,o){const GW=w+o,GH=h+o;
+  const eH=new Float32Array(GH*o);for(let y=0;y<GH;y++)for(let x=0;x<o;x++)eH[y*o+x]=d2(G,(y*GW+x)*4,(y*GW+x+w)*4);
+  const sH=seamV(eH,GH,o);const mid=new Uint8ClampedArray(w*GH*4);
+  for(let y=0;y<GH;y++)for(let x=0;x<w;x++){const src=x<o?((x<sH[y])?(y*GW+x+w):(y*GW+x)):(y*GW+x);
+    const s=src*4,di=(y*w+x)*4;mid[di]=G[s];mid[di+1]=G[s+1];mid[di+2]=G[s+2];mid[di+3]=255;}
+  const eV=new Float32Array(w*o);for(let x=0;x<w;x++)for(let y=0;y<o;y++)eV[x*o+y]=d2(mid,(y*w+x)*4,((y+h)*w+x)*4);
+  const sV=seamV(eV,w,o);const T=new Uint8ClampedArray(w*h*4);
+  for(let x=0;x<w;x++)for(let y=0;y<h;y++){const sy=y<o?((y<sV[x])?(y+h):y):y;
+    const s=(sy*w+x)*4,di=(y*w+x)*4;T[di]=mid[s];T[di+1]=mid[s+1];T[di+2]=mid[s+2];T[di+3]=255;}
+  return T;}
+
+// ---- crisp render: per-colour bilinear-threshold upscale (vector-like edges) ----
+function crisp(lab,w,h,pal,RW,RH,ctx){
+  // area per colour → draw order (largest = background first)
+  const area=new Array(pal.length).fill(0);for(let i=0;i<w*h;i++)area[lab[i]]++;
+  const order=pal.map((_,k)=>k).sort((a,b)=>area[b]-area[a]);
+  ctx.clearRect(0,0,RW,RH);
+  ctx.fillStyle=`rgb(${pal[order[0]].join(',')})`;ctx.fillRect(0,0,RW,RH);
+  const tmp=document.createElement('canvas');tmp.width=RW;tmp.height=RH;const tctx=tmp.getContext('2d');
+  for(let oi=1;oi<order.length;oi++){const k=order[oi];
+    // mask float w×h
+    const m=new Float32Array(w*h);for(let i=0;i<w*h;i++)m[i]=lab[i]===k?1:0;
+    const out=tctx.createImageData(RW,RH),od=out.data;const r=pal[k][0],g=pal[k][1],b=pal[k][2];
+    for(let y=0;y<RH;y++){const fy=(y+0.5)/RH*h-0.5,y0=Math.max(0,Math.min(h-1,Math.floor(fy))),y1=Math.min(h-1,y0+1),wy=fy-y0;
+      for(let x=0;x<RW;x++){const fx=(x+0.5)/RW*w-0.5,x0=Math.max(0,Math.min(w-1,Math.floor(fx))),x1=Math.min(w-1,x0+1),wx=fx-x0;
+        const v=m[y0*w+x0]*(1-wx)*(1-wy)+m[y0*w+x1]*wx*(1-wy)+m[y1*w+x0]*(1-wx)*wy+m[y1*w+x1]*wx*wy;
+        const a=v<=0.42?0:v>=0.58?1:(v-0.42)/0.16;                 // smooth crisp edge
+        const di=(y*RW+x)*4;od[di]=r;od[di+1]=g;od[di+2]=b;od[di+3]=a*255;}}
+    tctx.putImageData(out,0,0);ctx.drawImage(tmp,0,0);}
+}
+
+function render(){
+  if(!img)return;sync();
+  const mode=document.querySelector('input[name=mode]:checked').value;
+  const cf=+$('crop').value/100, K=+$('colors').value, cl=+$('clean').value;
+  const r=rng(seed);const jx=(r()*2-1)*0.06,jy=(r()*2-1)*0.06;
+  const GW=W+O,GH=W+O;
+  const region=Math.min(img.width,img.height)*cf*(GW/W);
+  const cx=img.width/2+jx*img.width*(1-cf),cy=img.height/2+jy*img.height*(1-cf);
+  const sx=Math.max(0,Math.min(img.width-region,cx-region/2)),sy=Math.max(0,Math.min(img.height-region,cy-region/2));
+  const gc=document.createElement('canvas');gc.width=GW;gc.height=GH;const g=gc.getContext('2d');g.imageSmoothingQuality='high';
+  g.drawImage(img,sx,sy,region,region,0,0,GW,GH);
+  let G=g.getImageData(0,0,GW,GH).data;
+
+  // crop preview (top-left W×W)
+  drawSub($('cSrc'),G,GW,W);
+
+  flatten(G,GW,GH);
+  let pal,lab,tile,tileLab;
+  if(mode==='flat'){
+    median3(G,GW,GH,2);
+    pal=palette(G,GW,GH,K);
+    lab=assign(G,GW,GH,pal);
+    clean(lab,GW,GH,Math.round((GW*GH)*(cl/100)*0.0012)+2);
+    // rebuild flat RGBA from labels for the min-cut
+    const flat=new Uint8ClampedArray(GW*GH*4);for(let i=0;i<GW*GH;i++){const c=pal[lab[i]];flat[i*4]=c[0];flat[i*4+1]=c[1];flat[i*4+2]=c[2];flat[i*4+3]=255;}
+    drawSub($('cClean'),flat,GW,W);
+    tile=organic(flat,W,W,O);
+    // recover labels of the tile (exact palette match)
+    tileLab=new Int32Array(W*W);for(let i=0;i<W*W;i++){let bd=1e9,bi=0;for(let k=0;k<pal.length;k++){const dr=tile[i*4]-pal[k][0],dg=tile[i*4+1]-pal[k][1],db=tile[i*4+2]-pal[k][2];const e=dr*dr+dg*dg+db*db;if(e<bd){bd=e;bi=k;}}tileLab[i]=bi;}
+  }else{
+    drawSub($('cClean'),G,GW,W);
+    tile=organic(G,W,W,O);
+  }
+
+  // ONE TILE (crisp render for flat; plain for photo)
+  if(mode==='flat')crisp(tileLab,W,W,pal,$('cTile').width,$('cTile').height,$('cTile').getContext('2d'));
+  else drawTile($('cTile'),tile,W,W);
+
+  // repeat 3×3
+  const tc=document.createElement('canvas');tc.width=W;tc.height=W;
+  if(mode==='flat')crisp(tileLab,W,W,pal,W,W,tc.getContext('2d'));
+  else tc.getContext('2d').putImageData(new ImageData(Uint8ClampedArray.from(tile),W,W),0,0);
+  const rc=$('cRep'),rx=rc.getContext('2d');rx.clearRect(0,0,rc.width,rc.height);rx.imageSmoothingQuality='high';
+  const cell=rc.width/3;for(let j=0;j<3;j++)for(let i=0;i<3;i++)rx.drawImage(tc,i*cell,j*cell,cell,cell);
+
+  // zoom 3× into the tile centre — the blur test
+  const zc=$('cZoom'),zx=zc.getContext('2d');zx.clearRect(0,0,zc.width,zc.height);zx.imageSmoothingQuality='high';
+  if(mode==='flat'){
+    // re-render just the centre third at full canvas res → stays crisp because vector-like
+    const sub=new Int32Array((W/3|0)*(W/3|0));const s=W/3|0,ox=W/3|0,oy=W/3|0;
+    for(let y=0;y<s;y++)for(let x=0;x<s;x++)sub[y*s+x]=tileLab[(y+oy)*W+(x+ox)];
+    crisp(sub,s,s,pal,zc.width,zc.height,zx);
+  }else{
+    const s=W/3|0;zx.drawImage(tc,W/3|0,W/3|0,s,s,0,0,zc.width,zc.height);
+  }
+  $('status').textContent=`${mode==='flat'?'Flat graphic ('+K+' colours)':'Photo'} · tile ${W}px · zoom re-rendered crisp`;
+}
+function drawSub(cv,data,GW,S){const t=document.createElement('canvas');t.width=S;t.height=S;
+  const id=new ImageData(S,S);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const s=(y*GW+x)*4,di=(y*S+x)*4;id.data[di]=data[s];id.data[di+1]=data[s+1];id.data[di+2]=data[s+2];id.data[di+3]=255;}
+  t.getContext('2d').putImageData(id,0,0);const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);c.imageSmoothingQuality='high';c.drawImage(t,0,0,cv.width,cv.height);}
+function drawTile(cv,data,W,H){const t=document.createElement('canvas');t.width=W;t.height=H;t.getContext('2d').putImageData(new ImageData(Uint8ClampedArray.from(data),W,H),0,0);
+  const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);c.imageSmoothingQuality='high';c.drawImage(t,0,0,cv.width,cv.height);}
+</script></body></html>

@@ -1,0 +1,7 @@
+.env
+node_modules/
+candidates/
+*.log
+
+# Cloudflare build artifact (synced from index.html by npm run build:site)
+public/

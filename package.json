@@ -1,0 +1,17 @@
+{
+  "name": "cutting-table",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Seamless fabric tile maker: crop a photo, unfold it through any of the 17 plane symmetries, export for print.",
+  "scripts": {
+    "test": "node test_images/orbifold.test.mjs",
+    "build:site": "mkdir -p public && cp index.html style.css orbifold.js app.js public/",
+    "deploy": "npm run build:site && wrangler deploy"
+  },
+  "devDependencies": {
+    "playwright": "^1.62.0",
+    "puppeteer-core": "^25.3.0",
+    "wrangler": "^4.107.0"
+  }
+}

@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cutting Table — organic-repeat prototype</title>
+<style>
+  :root{--ink:#1f1c18;--muted:#847e72;--line:#d7d2c7;--surface:#fcfbf8;--sunk:#f1efe8;--indigo:#33517e;}
+  *{box-sizing:border-box}
+  body{margin:0;background:#e7e4dc;color:var(--ink);font:15px/1.5 system-ui,sans-serif;padding:20px}
+  h1{font-size:18px;margin:0 0 4px}
+  p.sub{margin:0 0 18px;color:var(--muted);font-size:13px;max-width:70ch}
+  .wrap{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:start}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .row{display:flex;align-items:center;gap:10px;margin:10px 0}
+  label.k{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);width:74px;flex:none}
+  input[type=range]{flex:1;accent-color:var(--indigo)}
+  output{font:12px ui-monospace,monospace;color:var(--muted);min-width:40px}
+  button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--sunk);cursor:pointer}
+  button.primary{background:var(--indigo);color:#fff;border-color:#2a4269}
+  .modes{display:flex;gap:8px}
+  .modes label{flex:1;text-align:center;border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer;font-size:13px}
+  .modes input{display:none}
+  .modes label:has(input:checked){background:#eaeff6;border-color:var(--indigo);font-weight:600}
+  .stages{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+  figure{margin:0;display:flex;flex-direction:column;gap:6px;align-items:center}
+  figcaption{font:10px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  canvas{border:1px solid var(--line);border-radius:6px;background:var(--sunk);image-rendering:auto}
+  .star{outline:2px solid var(--indigo);outline-offset:2px}
+  .note{font-size:12px;color:var(--muted);margin-top:6px}
+  .drop{border:1.5px dashed var(--line);border-radius:8px;padding:14px;text-align:center;color:var(--muted);cursor:pointer;font-size:13px}
+</style>
+</head>
+<body>
+<h1>Organic-repeat prototype</h1>
+<p class="sub">Testing the real question: can we step out of the kaleidoscope and make a
+seamless tile that reads like random connected line-work? Compare <b>Organic</b>
+(lighting-flattened + min-cut seam, no symmetry) against <b>Kaleidoscope</b> (mirror fold).
+The <b>ONE TILE</b> (outlined) is what actually prints, at max resolution — the repeat is just to check it connects.</p>
+
+<div class="wrap">
+  <div class="panel">
+    <label class="drop" id="drop">Drop a fabric photo (or click)
+      <input type="file" id="file" accept="image/*" hidden></label>
+
+    <div class="row"><label class="k" for="crop">crop</label>
+      <input type="range" id="crop" min="20" max="90" value="55"><output id="cropV">55%</output></div>
+    <div class="row"><label class="k" for="overlap">seam band</label>
+      <input type="range" id="overlap" min="6" max="30" value="16"><output id="overlapV">16%</output></div>
+    <div class="row"><label class="k">flatten</label>
+      <label><input type="checkbox" id="flat" checked> remove drape shadow</label></div>
+
+    <div class="row"><label class="k">mode</label>
+      <div class="modes">
+        <label><input type="radio" name="mode" value="organic" checked>Organic</label>
+        <label><input type="radio" name="mode" value="kaleido">Kaleidoscope</label>
+      </div>
+    </div>
+    <div class="row">
+      <button class="primary" id="reroll" style="flex:1">Reroll</button>
+    </div>
+    <p class="note" id="status">Load an image to begin.</p>
+  </div>
+
+  <div class="panel">
+    <div class="stages">
+      <figure><canvas id="cSrc" width="240" height="240"></canvas><figcaption>crop (source)</figcaption></figure>
+      <figure><canvas id="cFlat" width="240" height="240"></canvas><figcaption>flattened</figcaption></figure>
+      <figure><canvas id="cTile" width="240" height="240" class="star"></canvas><figcaption>ONE TILE · prints</figcaption></figure>
+    </div>
+    <div class="stages" style="margin-top:18px">
+      <figure><canvas id="cRep" width="480" height="480"></canvas><figcaption>the print (repeat — connects?)</figcaption></figure>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let img=null, seed=1;
+const WORK=512;              // tile working resolution for the prototype
+
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)load(f);});
+$('drop').addEventListener('click',()=>$('file').click());
+['crop','overlap'].forEach(id=>$(id).addEventListener('input',()=>{sync();render();}));
+$('flat').addEventListener('change',render);
+document.querySelectorAll('input[name=mode]').forEach(r=>r.addEventListener('change',render));
+$('reroll').addEventListener('click',()=>{seed=(Math.random()*1e9)|0;render();});
+function sync(){$('cropV').textContent=$('crop').value+'%';$('overlapV').textContent=$('overlap').value+'%';}
+
+function load(f){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{img=i;render();};i.src=r.result;};r.readAsDataURL(f);}
+
+// deterministic rng
+function rng(a){return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+// separable box blur on a Float32 luminance field (3 passes ≈ gaussian)
+function boxBlur(src,w,h,r){
+  let a=src,b=new Float32Array(w*h);
+  for(let pass=0;pass<3;pass++){
+    // horizontal
+    for(let y=0;y<h;y++){let s=0;const row=y*w;
+      for(let x=-r;x<=r;x++)s+=a[row+Math.max(0,Math.min(w-1,x))];
+      for(let x=0;x<w;x++){b[row+x]=s/(2*r+1);
+        const out=row+Math.max(0,Math.min(w-1,x-r)),inn=row+Math.max(0,Math.min(w-1,x+r+1));
+        s+=a[inn]-a[out];}}
+    // vertical
+    [a,b]=[b,a];
+    for(let x=0;x<w;x++){let s=0;
+      for(let y=-r;y<=r;y++)s+=a[Math.max(0,Math.min(h-1,y))*w+x];
+      for(let y=0;y<h;y++){b[y*w+x]=s/(2*r+1);
+        const out=Math.max(0,Math.min(h-1,y-r))*w+x,inn=Math.max(0,Math.min(h-1,y+r+1))*w+x;
+        s+=a[inn]-a[out];}}
+    [a,b]=[b,a];
+  }
+  return a;
+}
+
+// homomorphic flatten: divide by blurred illumination, keep colour
+function flatten(d,w,h){
+  const L=new Float32Array(w*h);
+  for(let i=0,p=0;i<w*h;i++,p+=4)L[i]=0.299*d[p]+0.587*d[p+1]+0.114*d[p+2]+1;
+  const B=boxBlur(L,w,h,Math.max(4,Math.round(Math.min(w,h)/6)));
+  let mean=0;for(let i=0;i<w*h;i++)mean+=B[i];mean/=w*h;
+  for(let i=0,p=0;i<w*h;i++,p+=4){
+    const g=Math.max(0.55,Math.min(1.8,mean/B[i]));
+    for(let c=0;c<3;c++)d[p+c]=Math.max(0,Math.min(255,d[p+c]*g));
+  }
+}
+
+const dist2=(d,i,j)=>{const a=d[i]-d[j],b=d[i+1]-d[j+1],c=d[i+2]-d[j+2];return a*a+b*b+c*c;};
+
+// min-cost vertical seam through an o-wide band, n rows. err(y,x) provided.
+function seamV(err,n,o){
+  const cost=new Float32Array(n*o),back=new Int32Array(n*o);
+  for(let x=0;x<o;x++)cost[x]=err[x];
+  for(let y=1;y<n;y++)for(let x=0;x<o;x++){
+    let best=cost[(y-1)*o+x],bx=x;
+    if(x>0&&cost[(y-1)*o+x-1]<best){best=cost[(y-1)*o+x-1];bx=x-1;}
+    if(x<o-1&&cost[(y-1)*o+x+1]<best){best=cost[(y-1)*o+x+1];bx=x+1;}
+    cost[y*o+x]=err[y*o+x]+best;back[y*o+x]=bx;
+  }
+  let bx=0,bc=Infinity;for(let x=0;x<o;x++)if(cost[(n-1)*o+x]<bc){bc=cost[(n-1)*o+x];bx=x;}
+  const seam=new Int32Array(n);
+  for(let y=n-1;y>=0;y--){seam[y]=bx;bx=back[y*o+bx];}
+  return seam;
+}
+
+// Toroidal tile via overlap min-cut. G: RGBA of (W+o)×(H+o). Returns W×H RGBA.
+function organic(G,W,H,o){
+  const GW=W+o,GH=H+o;
+  // ---- horizontal wrap: band cols [0,o), candidates base G(x) vs wrap G(x+W)
+  const errH=new Float32Array(GH*o);
+  for(let y=0;y<GH;y++)for(let x=0;x<o;x++){
+    const base=(y*GW+x)*4, wrap=(y*GW+x+W)*4;
+    errH[y*o+x]=dist2(G,base,wrap);
+  }
+  const sH=seamV(errH,GH,o);
+  const mid=new Uint8ClampedArray(W*GH*4);          // width W, full height GH
+  for(let y=0;y<GH;y++)for(let x=0;x<W;x++){
+    let src;
+    if(x<o) src=(x<sH[y])?(y*GW+x+W):(y*GW+x);       // left of seam pulls the wrap-in content
+    else    src=(y*GW+x);
+    const s=src*4,dI=(y*W+x)*4;
+    mid[dI]=G[s];mid[dI+1]=G[s+1];mid[dI+2]=G[s+2];mid[dI+3]=255;
+  }
+  // ---- vertical wrap on `mid` (width W, height GH): band rows [0,o), base y vs wrap y+H
+  const errV=new Float32Array(W*o);                  // note: indexed [x*o + y] then seam over x? transpose
+  for(let x=0;x<W;x++)for(let y=0;y<o;y++){
+    const base=(y*W+x)*4, wrap=((y+H)*W+x)*4;
+    errV[x*o+y]=dist2(mid,base,wrap);
+  }
+  const sV=seamV(errV,W,o);                           // seam over columns, pick row per column
+  const T=new Uint8ClampedArray(W*H*4);
+  for(let x=0;x<W;x++)for(let y=0;y<H;y++){
+    let sy;
+    if(y<o) sy=(y<sV[x])?(y+H):(y);
+    else    sy=y;
+    const s=(sy*W+x)*4,dI=(y*W+x)*4;
+    T[dI]=mid[s];T[dI+1]=mid[s+1];T[dI+2]=mid[s+2];T[dI+3]=255;
+  }
+  return T;
+}
+
+// kaleidoscope comparison: 4-way mirror (pmm) from the top-left quarter
+function kaleido(G,W,H){
+  const T=new Uint8ClampedArray(W*H*4);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const sx=x<W/2?x:W-1-x, sy=y<H/2?y:H-1-y;
+    const s=(sy*(W)+sx)*4,dI=(y*W+x)*4;             // G here already W-wide crop
+    T[dI]=G[s];T[dI+1]=G[s+1];T[dI+2]=G[s+2];T[dI+3]=255;
+  }
+  return T;
+}
+
+function putTile(cv,data,W,H){
+  const t=document.createElement('canvas');t.width=W;t.height=H;
+  t.getContext('2d').putImageData(new ImageData(data,W,H),0,0);
+  const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.imageSmoothingQuality='high';ctx.drawImage(t,0,0,cv.width,cv.height);
+  return t;
+}
+
+function render(){
+  if(!img)return;
+  sync();
+  const mode=document.querySelector('input[name=mode]:checked').value;
+  const cropFrac=+$('crop').value/100, oFrac=+$('overlap').value/100;
+  const o=Math.round(WORK*oFrac);
+  const r=rng(seed);
+  // sample a (WORK+o)² region centred (with a small seeded jitter for reroll) from the photo
+  const jit=(r()*2-1)*0.06, jjt=(r()*2-1)*0.06;
+  const side=Math.min(img.width,img.height)*cropFrac;
+  const regionSide=side*(WORK+o)/WORK;
+  const cx=img.width/2 + jit*img.width*(1-cropFrac), cy=img.height/2 + jjt*img.height*(1-cropFrac);
+  const sx=Math.max(0,Math.min(img.width-regionSide, cx-regionSide/2));
+  const sy=Math.max(0,Math.min(img.height-regionSide, cy-regionSide/2));
+
+  // draw region into a (WORK+o) canvas
+  const GW=WORK+o, GH=WORK+o;
+  const gc=document.createElement('canvas');gc.width=GW;gc.height=GH;
+  const gctx=gc.getContext('2d');gctx.imageSmoothingQuality='high';
+  gctx.drawImage(img,sx,sy,regionSide,regionSide,0,0,GW,GH);
+  let G=gctx.getImageData(0,0,GW,GH).data;
+
+  // show raw crop (top-left WORK×WORK of the region)
+  const rawTile=new Uint8ClampedArray(WORK*WORK*4);
+  for(let y=0;y<WORK;y++)for(let x=0;x<WORK;x++){
+    const s=(y*GW+x)*4,dI=(y*WORK+x)*4;
+    rawTile[dI]=G[s];rawTile[dI+1]=G[s+1];rawTile[dI+2]=G[s+2];rawTile[dI+3]=255;
+  }
+  putTile($('cSrc'),Uint8ClampedArray.from(rawTile),WORK,WORK);
+
+  // flatten (in place on G) if enabled
+  if($('flat').checked)flatten(G,GW,GH);
+  const flatTile=new Uint8ClampedArray(WORK*WORK*4);
+  for(let y=0;y<WORK;y++)for(let x=0;x<WORK;x++){
+    const s=(y*GW+x)*4,dI=(y*WORK+x)*4;
+    flatTile[dI]=G[s];flatTile[dI+1]=G[s+1];flatTile[dI+2]=G[s+2];flatTile[dI+3]=255;
+  }
+  putTile($('cFlat'),Uint8ClampedArray.from(flatTile),WORK,WORK);
+
+  // build the ONE TILE
+  let tile;
+  if(mode==='organic') tile=organic(G,WORK,WORK,o);
+  else tile=kaleido(flatTile,WORK,WORK);
+  putTile($('cTile'),Uint8ClampedArray.from(tile),WORK,WORK);
+
+  // repeat 3×3 to check it connects
+  const tcanvas=document.createElement('canvas');tcanvas.width=WORK;tcanvas.height=WORK;
+  tcanvas.getContext('2d').putImageData(new ImageData(Uint8ClampedArray.from(tile),WORK,WORK),0,0);
+  const rc=$('cRep'),rctx=rc.getContext('2d');rctx.clearRect(0,0,rc.width,rc.height);
+  rctx.imageSmoothingQuality='high';
+  const cell=rc.width/3;
+  for(let j=0;j<3;j++)for(let i=0;i<3;i++)rctx.drawImage(tcanvas,i*cell,j*cell,cell,cell);
+
+  $('status').textContent=`${mode==='organic'?'Organic (flatten '+($('flat').checked?'on':'off')+', min-cut seam)':'Kaleidoscope (mirror)'} · tile ${WORK}×${WORK}px · reroll for a different draw`;
+}
+</script>
+</body>
+</html>

@@ -13,7 +13,6 @@
   const rulerTop=$('rulerTop'),rulerLeft=$('rulerLeft');
   const bolt=$('bolt'),welcome=$('welcome'),welcomeBtn=$('welcomeBtn'),
         frame=$('frame'),boltbar=$('boltbar'),stages=$('stages');
-  const matchDot=$('matchDot'),matchLabel=$('matchLabel');
   const resultName=$('resultName'),controlPane=$('controlPane'),modeTabs=$('modeTabs');
   const modeButtons=[...document.querySelectorAll('[data-control-view]')];
   const TILE=512;                      // master working resolution
@@ -22,6 +21,7 @@
   let crop={cx:0,cy:0,side:0};
   const genBtn=$('genBtn'),genStatus=$('genStatus'),genBlock=$('genBlock');
   const strengthField=$('strengthField'),strengthIn=$('strength'),strengthVal=$('strengthVal'),genResults=$('genResults');
+  const GEN_HINT='The preview beside is instant. Generating redraws your fabric clean and flat on that rhythm — about 30–60 seconds.';
   let genTile=null,useGen=false,generating=false;   // AI-generated seamless tile
   let genList=[],genSel=-1;                          // recent results, for pick-from-a-few
   let controlView='generate',lastSym='o';            // only one method panel is visible
@@ -52,7 +52,7 @@
     useGen=false;genTile=null;genList=[];genSel=-1;genBlock.classList.remove('active');
     genResults.hidden=true;genResults.innerHTML='';
     genBtn.textContent='Generate clean pattern';genStatus.className='genstatus';
-    genStatus.textContent='Redraws your fabric as a clean, seamless print — no drape, no blur. Generate a few and pick your favourite.';
+    genStatus.textContent=GEN_HINT;
     const maxW=298;
     disp.scale=Math.min(1,maxW/img.width);
     disp.w=Math.round(img.width*disp.scale);
@@ -165,6 +165,11 @@
   }
   const sigThumbs={};
   buildSigGrid();
+  // the four Generate layouts preview through their stand-in signatures
+  const layoutThumbs={};
+  document.querySelectorAll('#layoutRow input[name=layout]').forEach(inp=>{
+    layoutThumbs[inp.value]=inp.parentElement.querySelector('canvas');
+  });
   [cmIn,dpiIn].forEach(el=>el.addEventListener('input',render));
   document.querySelectorAll('input[name=method]').forEach(el=>el.addEventListener('change',()=>{
     if(el.value!=='scatter'){lastSym=el.value;setControlView('symmetry',false);}
@@ -176,8 +181,19 @@
   // structure to dial, so the strength slider only shows for the others.
   const layoutOf=()=>document.querySelector('input[name=layout]:checked').value;
   const strengthWord=v=>v<=33?'subtle':v>=67?'strong':'medium';
+  // Instant signal before a 30–60s generation: each layout previews as the
+  // orbifold signature closest to the rhythm the prompt asks for. It is a
+  // stand-in for the rhythm, NOT what the model returns (the model draws by
+  // hand and never folds pixels) — but it answers "is this the structure I
+  // want?" in milliseconds, from her own crop.
+  const LAYOUT_SIG={allover:'o',damask:'**',hexagon:'632',triangle:'333'};
+  const LAYOUT_NAME={allover:'All-over',damask:'Damask',hexagon:'Hexagon rosette',triangle:'Triangle'};
+  const genSig=()=>LAYOUT_SIG[layoutOf()]||'o';
+  const previewing=()=>controlView==='generate'&&!useGen;
   function syncLayout(){strengthField.hidden=layoutOf()==='allover';}
-  document.querySelectorAll('input[name=layout]').forEach(el=>el.addEventListener('change',syncLayout));
+  document.querySelectorAll('input[name=layout]').forEach(el=>el.addEventListener('change',()=>{
+    syncLayout();clampCrop();render();
+  }));
   strengthIn.addEventListener('input',()=>{strengthVal.textContent=strengthWord(+strengthIn.value);});
   syncLayout();
   repsIn.addEventListener('input',()=>{repsVal.textContent=`${repsIn.value} × ${repsIn.value}`;drawHero();buildRulers();});
@@ -188,7 +204,11 @@
   $('dlRepJpg').addEventListener('click',()=>save('repeat','image/jpeg','jpg'));
   const method=()=>document.querySelector('input[name=method]:checked').value;
   const sigOf=v=>SIGNATURES.find(s=>s.sig===v)||null;
-  const curSig=()=>sigOf(method());
+  // What the centre is actually showing: the picked method, or — while the
+  // Generate panel is open with no result chosen — the layout's preview rhythm.
+  const effSig=()=>previewing()?genSig():method();
+  const isScatter=()=>effSig()==='scatter';
+  const curSig=()=>sigOf(effSig());
   const aspect=()=>{if(useGen)return 1;const s=curSig();return s?s.aspect:1;};
   function setControlView(view,activate=true){
     controlView=view;
@@ -212,7 +232,7 @@
     }else if(genTile&&genSel>=0){
       selectResult(genSel);
     }else{
-      render();
+      clampCrop();render();      // the layout preview may want a √3-tall cell
     }
   }
   modeButtons.forEach(btn=>btn.addEventListener('click',()=>setControlView(btn.dataset.controlView)));
@@ -232,7 +252,7 @@
   function symTile(W){
     const a=aspect(),H=Math.round(W*a);
     const src=sampleCell(W,H);
-    const t=unfold(src.data,W,H,method(),W);
+    const t=unfold(src.data,W,H,effSig(),W);
     master.width=t.width;master.height=t.height;
     master.getContext('2d').putImageData(new ImageData(t.data,t.width,t.height),0,0);
   }
@@ -344,23 +364,41 @@
     const savedW=work.width,savedH=work.height;
     for(const s of SIGNATURES){
       const cv=sigThumbs[s.sig];if(!cv)continue;
-      const SW=96,SH=Math.round(96*s.aspect);
-      const src=sampleCell(SW,SH);          // stretched for other-aspect sigs; fine at thumb size
-      const t=unfold(src.data,SW,SH,s.sig,96);
-      const tmp=document.createElement('canvas');tmp.width=t.width;tmp.height=t.height;
-      tmp.getContext('2d').putImageData(new ImageData(t.data,t.width,t.height),0,0);
-      const ctx=cv.getContext('2d');
-      const sc=Math.max(cv.width/t.width,cv.height/t.height);
-      ctx.clearRect(0,0,cv.width,cv.height);
-      ctx.drawImage(tmp,0,0,t.width*sc,t.height*sc);
+      thumbInto(cv,s.sig,s.aspect,1);
+    }
+    // layout previews repeat 2×2 — the point is the rhythm, not one tile
+    for(const k in LAYOUT_SIG){
+      const cv=layoutThumbs[k];if(!cv)continue;
+      const s=sigOf(LAYOUT_SIG[k]);
+      thumbInto(cv,s.sig,s.aspect,2);
     }
     work.width=savedW;work.height=savedH;
   }
+  // One thumbnail: fold the crop through `sig`, then cover-fit R×R of it.
+  function thumbInto(cv,sig,asp,R){
+    const SW=96,SH=Math.round(96*asp);
+    const src=sampleCell(SW,SH);          // stretched for other-aspect sigs; fine at thumb size
+    const t=unfold(src.data,SW,SH,sig,96);
+    const tmp=document.createElement('canvas');tmp.width=t.width;tmp.height=t.height;
+    tmp.getContext('2d').putImageData(new ImageData(t.data,t.width,t.height),0,0);
+    const ctx=cv.getContext('2d');
+    const sc=Math.max(cv.width/(t.width*R),cv.height/(t.height*R));
+    const w=t.width*sc,h=t.height*sc;
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.imageSmoothingQuality='high';
+    for(let j=0;j<R;j++)for(let i=0;i<R;i++)ctx.drawImage(tmp,i*w,j*h,w,h);
+  }
 
-  // ---------- scatter: lift motifs, toss them on a fresh ground ----------
+  // ---------- motifs: lift shapes off the cloth, set them on a lattice ----------
+  // Placement is a SET she chooses (straight, half-drop, brick, diamond, stripe),
+  // not a dice roll: every instance sits on a lattice point, motifs are handed
+  // out in order, and `loose` is the single dial that walks the set away from
+  // exact — 0 is perfectly ordered, 100 is a tossed print. Shuffle only re-rolls
+  // the loose part, so it does nothing at 0 (and is disabled there).
   const keyTol=$('keyTol'),keyTolVal=$('keyTolVal'),groundIn=$('ground'),motifStrip=$('motifStrip'),
-        sizeS=$('sizeS'),sizeSVal=$('sizeSVal'),densS=$('densS'),densSVal=$('densSVal'),
-        spinS=$('spinS'),spinSVal=$('spinSVal');
+        sizeS=$('sizeS'),sizeSVal=$('sizeSVal'),acrossS=$('acrossS'),acrossSVal=$('acrossSVal'),
+        turnS=$('turnS'),turnSVal=$('turnSVal'),looseS=$('looseS'),looseSVal=$('looseSVal'),
+        reroll=$('reroll');
   let motifs=[],motifKey='',placements=[],seed=7,groundTouched=false,extractTimer=null;
   const rng32=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
     t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
@@ -418,13 +456,27 @@
     const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
     motifs=kept.map(c=>{
       const w=c.x1-c.x0+1,h=c.y1-c.y0+1;
+      // Holes: a flower with a ground-coloured centre keys out in the middle and
+      // the sprite comes back as a ring. Flood the bbox from its border over
+      // everything that is NOT this component — whatever the flood never reaches
+      // is enclosed, so it belongs to the motif and stays opaque.
+      const outside=new Uint8Array(w*h),st=new Int32Array(w*h);
+      let sp=0;
+      const push=q=>{if(!outside[q]&&label[(c.y0+((q/w)|0))*N+(c.x0+q%w)]!==c.id){outside[q]=1;st[sp++]=q;}};
+      for(let x=0;x<w;x++){push(x);push((h-1)*w+x);}
+      for(let y=0;y<h;y++){push(y*w);push(y*w+w-1);}
+      while(sp){
+        const q=st[--sp],qx=q%w,qy=(q/w)|0;
+        if(qx>0)push(q-1);if(qx<w-1)push(q+1);
+        if(qy>0)push(q-w);if(qy<h-1)push(q+w);
+      }
       const cv=document.createElement('canvas');cv.width=w;cv.height=h;
       const out=cv.getContext('2d').createImageData(w,h),o=out.data;
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-        const p=(c.y0+y)*N+(c.x0+x),i=p*4,j=(y*w+x)*4;
-        if(label[p]!==c.id){o[j+3]=0;continue;}
+        const q=y*w+x,p=(c.y0+y)*N+(c.x0+x),i=p*4,j=q*4;
+        if(label[p]!==c.id&&outside[q]){o[j+3]=0;continue;}
         o[j]=d[i];o[j+1]=d[i+1];o[j+2]=d[i+2];
-        o[j+3]=Math.round(255*sm((dist(i)-tol*0.7)/(tol*0.7)));
+        o[j+3]=label[p]===c.id?Math.round(255*sm((dist(i)-tol*0.7)/(tol*0.7))):255;
       }
       cv.getContext('2d').putImageData(out,0,0);
       return {cv,w,h,on:true};
@@ -448,36 +500,60 @@
       motifStrip.appendChild(b);
     });
   }
+  // The lattice. Every set is a cols×rows grid of cells with a known offset rule,
+  // so the count, the spacing and which motif lands where are all decided, not
+  // discovered. Offsets are half a pitch, which is why the staggered sets force
+  // an even count — half of an odd number of cells does not wrap around the tile.
+  function latticeCells(lay,n){
+    let cols=n,rows=n;
+    if(lay==='drop')cols+=cols&1;          // even columns: the vertical stagger wraps
+    if(lay==='brick')rows+=rows&1;         // even rows: the horizontal stagger wraps
+    if(lay==='stripe')rows=Math.max(2,Math.round(n*1.6));   // columns read as stripes
+    const cw=1/cols,rh=1/rows,cells=[];
+    for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+      const ox=lay==='brick'?(j&1)*0.5:0, oy=lay==='drop'?(i&1)*0.5:0;
+      cells.push({i,j,x:(i+0.5+ox)*cw,y:(j+0.5+oy)*rh,k:lay==='stripe'?i:i+j});
+      // diamond = the same grid plus its centres, the classic two-motif set
+      if(lay==='diamond')cells.push({i,j,x:(i+1)*cw,y:(j+1)*rh,k:i+j+1});
+    }
+    return {cells,cw,rh};
+  }
+  // The set chips are drawn FROM latticeCells, so the little diagram can never
+  // drift from the placement it stands for. Faded dots are the cells that take
+  // the next motif in the strip.
+  function drawSetDiagrams(){
+    document.querySelectorAll('#slayoutRow input[name=slayout]').forEach(inp=>{
+      const cv=inp.parentElement.querySelector('canvas');if(!cv)return;
+      const g=cv.getContext('2d'),S=cv.width;
+      const {cells,cw,rh}=latticeCells(inp.value,3);
+      const rad=Math.min(cw,rh)*S*0.3;
+      g.clearRect(0,0,S,cv.height);
+      for(const c of cells){
+        g.fillStyle=c.k&1?'rgba(51,81,126,.42)':'rgba(51,81,126,.92)';
+        g.beginPath();g.arc(c.x*S,c.y*cv.height,rad,0,6.2832);g.fill();
+      }
+    });
+  }
   function computePlacements(){
     placements=[];
     const act=motifs.filter(m=>m.on);
     if(!act.length)return;
-    const r=rng32(seed),base=+sizeS.value/100,spin=+spinS.value*Math.PI/180;
-    if(slayout()==='drop'){
-      // half-drop: even column count so the vertical offset wraps around the tile
-      let cols=Math.max(2,Math.round(Math.sqrt(+densS.value)));cols+=cols&1;
-      const rows=cols,cw=1/cols,rh=1/rows;
-      for(let ci=0;ci<cols;ci++)for(let ri=0;ri<rows;ri++){
-        const m=act[(ci*rows+ri)%act.length];
-        placements.push({m,x:(ci+0.5)*cw,y:((ri+0.5)+(ci&1?0.5:0))*rh%1,
-          s:base,r:(r()*2-1)*spin*0.3,rad:0});
+    const r=rng32(seed),lay=slayout();
+    const {cells,cw,rh}=latticeCells(lay,Math.max(2,+acrossS.value));
+    const pitch=Math.min(cw,rh);
+    const base=(+sizeS.value/100)*pitch;          // size is relative to the CELL
+    const turn=+turnS.value*Math.PI/180,L=+looseS.value/100;
+    for(const c of cells){
+      // deterministic first: motif in order, turn alternating by cell parity
+      const m=act[((c.k%act.length)+act.length)%act.length];
+      let x=c.x,y=c.y,s=base,rot=turn*((c.i+c.j)&1?1:-1);
+      if(L>0){                                     // then walk it off the lattice
+        x+=(r()*2-1)*L*cw*0.45;
+        y+=(r()*2-1)*L*rh*0.45;
+        s*=1+(r()*2-1)*L*0.3;
+        rot+=(r()*2-1)*L*Math.PI*0.35;
       }
-      return;
-    }
-    // tossed: seeded dart throwing with torus-distance spacing
-    const target=+densS.value;let tries=0;
-    while(placements.length<target&&tries<target*40){
-      tries++;
-      const m=act[Math.floor(r()*act.length)];
-      const s=base*(0.72+r()*0.56),rad=s*0.42;
-      const x=r(),y=r(),rot=(r()*2-1)*spin;
-      let ok=true;
-      for(const p of placements){
-        let dx=Math.abs(x-p.x);dx=Math.min(dx,1-dx);
-        let dy=Math.abs(y-p.y);dy=Math.min(dy,1-dy);
-        if(dx*dx+dy*dy<(rad+p.rad)*(rad+p.rad)){ok=false;break;}
-      }
-      if(ok)placements.push({m,x,y,s,r:rot,rad});
+      placements.push({m,x:(x%1+1)%1,y:(y%1+1)%1,s,r:rot});
     }
   }
   function renderScatter(N){
@@ -508,31 +584,20 @@
     renderScatter(TILE);
   }
   keyTol.addEventListener('input',()=>{keyTolVal.textContent=keyTol.value;render();});
-  sizeS.addEventListener('input',()=>{sizeSVal.textContent=sizeS.value+'%';computePlacements();render();});
-  densS.addEventListener('input',()=>{densSVal.textContent=densS.value;computePlacements();render();});
-  spinS.addEventListener('input',()=>{spinSVal.textContent='±'+spinS.value+'°';computePlacements();render();});
-  document.querySelectorAll('input[name=slayout]').forEach(el=>el.addEventListener('change',()=>{computePlacements();render();}));
-  $('reroll').addEventListener('click',()=>{seed=(Math.random()*1e9)|0;computePlacements();render();});
+  const restage=()=>{computePlacements();render();};
+  sizeS.addEventListener('input',()=>{sizeSVal.textContent=sizeS.value+'%';restage();});
+  acrossS.addEventListener('input',()=>{acrossSVal.textContent=acrossS.value;restage();});
+  turnS.addEventListener('input',()=>{
+    turnSVal.textContent=+turnS.value?'±'+turnS.value+'°':'upright';restage();});
+  looseS.addEventListener('input',()=>{
+    const v=+looseS.value;
+    looseSVal.textContent=v?(v<=33?'eased':v>=67?'tossed':'relaxed'):'exact';
+    reroll.disabled=!v;                 // with nothing loose there is nothing to re-roll
+    restage();});
+  document.querySelectorAll('input[name=slayout]').forEach(el=>el.addEventListener('change',restage));
+  reroll.addEventListener('click',()=>{seed=(Math.random()*1e9)|0;restage();});
   groundIn.addEventListener('input',()=>{groundTouched=true;render();});
   $('groundReset').addEventListener('click',()=>{groundTouched=false;motifKey='';render();});
-
-  // ---------- seam metric ----------
-  // Absolute check for the unfolded tiles: the wrap-around steps must not
-  // exceed the tile's own interior steps. (The ratio metric misfires on the
-  // heavily folded hex tiles, whose interiors are far smoother than any photo.)
-  function jumpCheck(){
-    const w=master.width,h=master.height,t=master.getContext('2d').getImageData(0,0,w,h).data;
-    const lum=i=>0.3*t[i]+0.59*t[i+1]+0.11*t[i+2];
-    let interior=0,wrap=0;
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      const a=lum((y*w+x)*4);
-      const jx=Math.abs(a-lum((y*w+(x+1)%w)*4));
-      const jy=Math.abs(a-lum((((y+1)%h)*w+x)*4));
-      if(x+1<w){if(jx>interior)interior=jx;}else if(jx>wrap)wrap=jx;
-      if(y+1<h){if(jy>interior)interior=jy;}else if(jy>wrap)wrap=jy;
-    }
-    return wrap<=Math.max(interior*1.3,8);
-  }
 
   // ---------- render pipeline ----------
   function render(){
@@ -541,26 +606,24 @@
       frame.hidden=boltbar.hidden=stages.hidden=true;
       controlPane.hidden=true;
       resultName.textContent='Waiting for an image';
-      matchDot.className='dot';matchLabel.textContent='ready';
       return;
     }
     controlPane.hidden=false;
     welcome.hidden=true;
     frame.hidden=boltbar.hidden=stages.hidden=false;
     drawCrop();
-    const m=method();
-    $('scatterBlock').hidden=controlView!=='scatter'||useGen||m!=='scatter';
+    $('scatterBlock').hidden=controlView!=='scatter'||useGen||method()!=='scatter';
     if(useGen&&genTile){
       master.width=genTile.width;master.height=genTile.height;
       master.getContext('2d').drawImage(genTile,0,0);
-    }else if(m==='scatter')ensureScatter();
+    }else if(isScatter())ensureScatter();
     else symTile(TILE);
     if(useGen)resultName.textContent='Generated clean pattern';
-    else if(controlView==='generate')resultName.textContent='Source repeat preview';
-    else if(m==='scatter')resultName.textContent='Scatter';
+    else if(previewing())resultName.textContent=LAYOUT_NAME[layoutOf()]+' preview';
+    else if(isScatter())resultName.textContent='Motif set';
     else resultName.textContent=(curSig()&&curSig().label)||'Pattern preview';
     ensureThumbs();
-    drawHero();drawStages();buildRulers();updateMatch();updateExport();
+    drawHero();drawStages();buildRulers();updateExport();
     ['dlTilePng','dlTileJpg','dlRepPng','dlRepJpg'].forEach(id=>$(id).disabled=false);
   }
   function drawHero(){
@@ -587,7 +650,7 @@
   const pieceTmp=document.createElement('canvas');
   const fitBox=(cw,ch,w,h)=>{const s=Math.min(cw/w,ch/h);const dw=w*s,dh=h*s;return{dw,dh,ox:(cw-dw)/2,oy:(ch-dh)/2};};
   function drawStages(){
-    const showPiece=!!img&&method()!=='scatter'&&!useGen;
+    const showPiece=!!img&&!isScatter()&&!useGen;
     stagePieceFig.classList.toggle('hidden',!showPiece);
     stageArrow1.classList.toggle('hidden',!showPiece);
     if(showPiece)drawPiece(stagePiece);
@@ -633,24 +696,6 @@
     const labels=per=>{let s='';for(let i=0;i<=R;i++)s+=`<span>${Math.round(i*per)}</span>`;return s;};
     rulerTop.innerHTML=labels(cm);rulerLeft.innerHTML=labels(cm*a);
   }
-  function updateMatch(){
-    matchDot.className='dot';
-    if(!img){matchLabel.textContent='no image';return;}
-    if(useGen){matchLabel.textContent='seamless';matchDot.classList.add('good');return;}
-    if(method()==='scatter'){
-      // motifs are drawn wrapped around the tile — the repeat cannot have a seam
-      matchLabel.textContent='seamless';matchDot.classList.add('good');return;
-    }
-    const sig=curSig();
-    if(sig&&sig.tier==='mirror'){
-      // the domain is bounded by mirror lines — seamless by construction
-      matchLabel.textContent='seamless';matchDot.classList.add('good');return;
-    }
-    // ramp-conditioned signature: the identified edges meet exactly; verify
-    // with the absolute wrap check
-    if(jumpCheck()){matchLabel.textContent='seamless';matchDot.classList.add('good');}
-    else{matchLabel.textContent='check edges';matchDot.classList.add('warn');}
-  }
   function targetPx(){const cm=parseFloat(cmIn.value)||1,dpi=parseFloat(dpiIn.value)||300;return Math.round(cm/2.54*dpi);}
   function updateExport(){
     const px=targetPx(),a=useGen?1:aspect(),py=Math.round(px*a);
@@ -659,7 +704,7 @@
     let t=`${px} × ${py} px  ·  ${size} @ ${dpiIn.value}dpi`;
     exportLine.className='export';
     if(img&&px>sp*1.25){
-      t+=`  ·  photo supplies ${sp}px — shrink the tile or DPI for full crispness`;
+      t+=`  ·  photo has ${sp}px — lower the tile or DPI`;
       exportLine.className='export warn';
     }
     exportLine.textContent=t;
@@ -670,7 +715,7 @@
   function buildExport(scope){
     const px=targetPx();
     if(useGen&&genTile){master.width=px;master.height=px;const c=master.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(genTile,0,0,px,px);}
-    else if(method()==='scatter')renderScatter(px);else symTile(px);
+    else if(isScatter())renderScatter(px);else symTile(px);
     const R=scope==='repeat'?+repsIn.value:1;
     const c=document.createElement('canvas');
     c.width=master.width*R;c.height=master.height*R;
@@ -699,5 +744,6 @@
   function save(scope,mime,ext){if(!img)return;saveCanvas(buildExport(scope),scope,mime,ext);}
 
   // first paint: living demo cloth
+  drawSetDiagrams();
   render();
 })();

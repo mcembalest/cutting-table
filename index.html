@@ -15,7 +15,6 @@
       <span class="plate-name">CUTTING</span>
       <span class="plate-model">TABLE</span>
     </div>
-    <p class="masthead-note">source → tile → fabric</p>
   </header>
 
   <main class="bench" id="workspace">
@@ -51,10 +50,6 @@
         <div>
           <p class="label">Live result</p>
           <p class="result-name" id="resultName">Waiting for an image</p>
-        </div>
-        <div class="readout" id="matchReadout">
-          <span class="dot" id="matchDot"></span>
-          <span class="readout-label" id="matchLabel">no image</span>
         </div>
       </div>
 
@@ -118,26 +113,32 @@
         <div class="mode-tabs" role="tablist" aria-label="Pattern method">
           <button type="button" class="mode-tab active" data-control-view="generate" role="tab" aria-selected="true">Generate</button>
           <button type="button" class="mode-tab" data-control-view="symmetry" role="tab" aria-selected="false">Symmetry</button>
-          <button type="button" class="mode-tab" data-control-view="scatter" role="tab" aria-selected="false">Scatter</button>
+          <button type="button" class="mode-tab" data-control-view="scatter" role="tab" aria-selected="false">Motifs</button>
         </div>
       </div>
 
       <div class="control-stage">
       <div class="block" id="genBlock" hidden>
         <p class="label">Generate a clean print</p>
-        <div class="choices row" id="layoutRow">
-          <label class="choice slim"><input type="radio" name="layout" value="allover" checked><span class="choice-body"><b>All-over</b></span></label>
-          <label class="choice slim"><input type="radio" name="layout" value="damask"><span class="choice-body"><b>Damask</b></span></label>
-          <label class="choice slim"><input type="radio" name="layout" value="hexagon"><span class="choice-body"><b>Hexagon</b></span></label>
-          <label class="choice slim"><input type="radio" name="layout" value="triangle"><span class="choice-body"><b>Triangle</b></span></label>
+        <!-- each layout shows an instant preview of its rhythm, built from the
+             crop, so the structure can be judged before spending a generation -->
+        <div class="laygrid" id="layoutRow">
+          <label class="laychip"><input type="radio" name="layout" value="allover" checked hidden>
+            <canvas width="128" height="128"></canvas><span class="sigcap"><b>All-over</b></span></label>
+          <label class="laychip"><input type="radio" name="layout" value="damask" hidden>
+            <canvas width="128" height="128"></canvas><span class="sigcap"><b>Damask</b></span></label>
+          <label class="laychip"><input type="radio" name="layout" value="hexagon" hidden>
+            <canvas width="128" height="128"></canvas><span class="sigcap"><b>Hexagon</b></span></label>
+          <label class="laychip"><input type="radio" name="layout" value="triangle" hidden>
+            <canvas width="128" height="128"></canvas><span class="sigcap"><b>Triangle</b></span></label>
         </div>
         <div class="field" id="strengthField" hidden>
-          <label for="strength">structure</label>
+          <label for="strength">amount</label>
           <input type="range" id="strength" min="0" max="100" value="30">
           <output id="strengthVal">subtle</output>
         </div>
         <button type="button" class="solid genbtn" id="genBtn">Generate clean pattern</button>
-        <p class="genstatus" id="genStatus">Redraws your fabric as a clean, seamless print — no drape, no blur. Generate a few and pick your favourite.</p>
+        <p class="genstatus" id="genStatus">The preview beside is instant. Generating redraws your fabric clean and flat on that rhythm — about 30–60 seconds.</p>
         <div class="genresults" id="genResults" hidden aria-label="Generated patterns — pick one"></div>
       </div>
 
@@ -160,27 +161,47 @@
           <input type="color" id="ground" value="#f2ede4">
           <button type="button" id="groundReset" class="ghost tiny">from photo</button>
         </div>
-        <div class="choices row">
-          <label class="choice slim"><input type="radio" name="slayout" value="tossed" checked><span class="choice-body"><b>Tossed</b></span></label>
-          <label class="choice slim"><input type="radio" name="slayout" value="drop"><span class="choice-body"><b>Half-drop</b></span></label>
+
+        <!-- placement is a lattice she chooses, not a dice roll; `loose` is the
+             one dial from an exact set to a tossed one -->
+        <div class="labelrow">
+          <p class="label sub">Set</p>
+          <button type="button" id="reroll" class="ghost tiny" disabled
+                  title="Re-roll the loose variation">Shuffle</button>
         </div>
-        <div class="field">
-          <label for="sizeS">size</label>
-          <input type="range" id="sizeS" min="10" max="60" value="30">
-          <output id="sizeSVal">30%</output>
+        <div class="laygrid setgrid" id="slayoutRow">
+          <label class="laychip" title="Straight rows and columns"><input type="radio" name="slayout" value="grid" checked hidden>
+            <canvas width="120" height="120"></canvas><span class="sigcap"><b>Straight</b></span></label>
+          <label class="laychip" title="Half-drop: every other column drops half a step"><input type="radio" name="slayout" value="drop" hidden>
+            <canvas width="120" height="120"></canvas><span class="sigcap"><b>Drop</b></span></label>
+          <label class="laychip" title="Half-brick: every other row shifts half a step"><input type="radio" name="slayout" value="brick" hidden>
+            <canvas width="120" height="120"></canvas><span class="sigcap"><b>Brick</b></span></label>
+          <label class="laychip" title="Diamond set: the grid plus its centres"><input type="radio" name="slayout" value="diamond" hidden>
+            <canvas width="120" height="120"></canvas><span class="sigcap"><b>Diamond</b></span></label>
+          <label class="laychip" title="Columns, one motif each"><input type="radio" name="slayout" value="stripe" hidden>
+            <canvas width="120" height="120"></canvas><span class="sigcap"><b>Stripe</b></span></label>
         </div>
-        <div class="field">
-          <label for="densS">density</label>
-          <input type="range" id="densS" min="3" max="48" value="14">
-          <output id="densSVal">14</output>
-        </div>
-        <div class="field">
-          <label for="spinS">spin</label>
-          <input type="range" id="spinS" min="0" max="180" value="30">
-          <output id="spinSVal">±30°</output>
-        </div>
-        <div class="btnrow">
-          <button type="button" id="reroll" class="ghost">Shuffle</button>
+        <div class="dials">
+          <div class="field">
+            <label for="acrossS">across</label>
+            <input type="range" id="acrossS" min="2" max="8" value="4">
+            <output id="acrossSVal">4</output>
+          </div>
+          <div class="field">
+            <label for="sizeS">size</label>
+            <input type="range" id="sizeS" min="30" max="160" value="90">
+            <output id="sizeSVal">90%</output>
+          </div>
+          <div class="field">
+            <label for="turnS">turn</label>
+            <input type="range" id="turnS" min="0" max="90" value="0">
+            <output id="turnSVal">upright</output>
+          </div>
+          <div class="field">
+            <label for="looseS">loose</label>
+            <input type="range" id="looseS" min="0" max="100" value="0">
+            <output id="looseSVal">exact</output>
+          </div>
         </div>
       </div>
       </div>

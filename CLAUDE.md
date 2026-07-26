@@ -26,8 +26,17 @@ return to one long scrolling control rail.
   conditioning. Pure functions on RGBA arrays, no DOM. Heavy math comments are
   load-bearing derivations — keep them.
 - `app.js` — UI: crop box + domain overlay, signature picker/thumbnails, AI
-  generate (Layout radios + strength dial → POST /generate → client min-cut →
+  generate (Layout chips + amount dial → POST /generate → client min-cut →
   seamless tile → results strip to pick from), preview, export.
+  Two things there are deliberate: each Generate layout previews INSTANTLY
+  through a stand-in orbifold signature (`LAYOUT_SIG`: allover→o, damask→**,
+  hexagon→632, triangle→333) so the rhythm can be judged before a 30–60s
+  generation — it is a stand-in, not a prediction of the model's output; and
+  Motifs (formerly Scatter) places every instance on a chosen lattice
+  (`latticeCells`: straight / half-drop / brick / diamond / stripe), hands
+  motifs out in order, and offers ONE `loose` dial from an exact set to a
+  tossed one. Nothing is randomly thrown; Shuffle only re-rolls what `loose`
+  made variable and is disabled at 0.
 - `style.css`
 - `generate.mjs` — shared, runtime-agnostic (fetch + FormData + File): calls
   **OpenAI gpt-image-2** via `/v1/images/edits` (multipart, `image[]` as File) to
@@ -41,6 +50,9 @@ return to one long scrolling control rail.
 - `worker.mjs` — Cloudflare Worker: serves ASSETS + POST /generate (uses the
   OPENAI_API_KEY secret).
 - `wrangler.jsonc` — Worker + static-assets deploy to Cloudflare.
+- `ui-smoke.mjs` — Playwright UI smoke test (see `npm run test:ui`). Chrome
+  automation for this project goes through Playwright, not the browser
+  extension.
 - `design/` — design brief + prototypes + proof renders (00-direction.md first).
 - `TODO.md` — parked ideas + code snippets preserved from the removed AI layer.
 - `public/` — GENERATED (`npm run build:site` copies the four site files).
@@ -49,6 +61,12 @@ return to one long scrolling control rail.
 ## Commands
 - `npm test` — engine invariants, no network. Run after any orbifold.js change.
   Tests import orbifold.js through `test_images/engine.mjs`.
+- `npm run test:ui` — drives the real app in Playwright (starts its own server
+  if none is up): layout previews, motif sets and their seams, export, and the
+  AI path with `/generate` stubbed so no key is spent. It also fails on
+  overlapping controls and panels clipped at 1280×780 — run it after any
+  index.html/style.css change, since the control pane is a fixed-height column
+  and new rows silently fall off the bottom.
 - `node server.mjs` → http://localhost:8787 (AI generate reads `.env`)
 - `npm run deploy` — build:site + wrangler deploy (user runs this themselves).
   First-time only: `wrangler secret put OPENAI_API_KEY` so /generate works in prod.

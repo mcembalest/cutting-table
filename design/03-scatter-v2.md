@@ -1,5 +1,16 @@
 # Pillar 3 — Scatter, reimagined
 
+> **2026-07-26 — direction reversed on placement.** Max: "scatter always feels
+> so random, if we are doing segmentation could we please do it in a more
+> controlled manner". The blue-noise / Poisson-disk plan below is therefore
+> **not** what shipped. Placement is now a lattice she picks — straight,
+> half-drop, brick, diamond, stripe — with motifs handed out in order, and a
+> single `loose` dial that walks the set from exact (0) to tossed (100).
+> Randomness is now an ingredient she doses, not the default. Everything else
+> on this page still holds: lift quality (hole-filling landed), toroidal
+> wrapping, per-instance variation (now driven by `loose`), and one seamless
+> max-res tile as the deliverable.
+
 **Goal:** the fully non-directional route. Where Pillars 1–2 keep the cloth's
 continuous line-work, Scatter lifts the actual **motifs** off the drape and
 re-composes them freely — the most asymmetric option, and a natural fit for

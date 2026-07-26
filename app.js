@@ -261,6 +261,11 @@
   // The server redraws the fabric flat/clean/faithful (no drape, no blur); here we
   // make it exactly tileable with a min-cut. The min-cut that corrupts photos is
   // invisible on this already-clean art.
+  // NOTE: the model always gets a SQUARE from the centre of the crop, even when
+  // a hexagon/triangle preview has made the crop box √3-tall. The preview needs
+  // that taller cell to draw its rosettes undistorted; the generator would only
+  // be distorted by a non-square input. Centre-framing keeps the two agreeing on
+  // the subject, which is the part that matters.
   function sampleSquare(N){
     const s=crop.side, ss=s/disp.scale;
     const sx=(crop.cx-s/2)/disp.scale, sy=(crop.cy-s/2)/disp.scale;

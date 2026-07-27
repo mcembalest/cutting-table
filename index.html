@@ -46,10 +46,12 @@
 
     <!-- THE BOLT: live result stays in view while the source frame moves -->
     <section class="bolt" id="bolt" aria-label="Live pattern result">
+      <!-- what you are looking at, said plainly, beside the thing itself -->
       <div class="bolt-head">
         <div>
           <p class="label">Live result</p>
           <p class="result-name" id="resultName">Waiting for an image</p>
+          <p class="result-note" id="resultNote"></p>
         </div>
       </div>
 
@@ -138,7 +140,7 @@
           <output id="strengthVal">subtle</output>
         </div>
         <button type="button" class="solid genbtn" id="genBtn">Generate clean pattern</button>
-        <p class="genstatus" id="genStatus">The preview beside is instant. Generating redraws your fabric clean and flat on that rhythm — about 30–60 seconds.</p>
+        <p class="genstatus" id="genStatus">Takes about 30–60 seconds. Generate a few and pick your favourite.</p>
         <div class="genresults" id="genResults" hidden aria-label="Generated patterns — pick one"></div>
       </div>
 
@@ -222,13 +224,14 @@
         </div>
         <p class="export" id="exportLine"></p>
         <p class="exportwarn" id="exportWarn" hidden></p>
+        <!-- the two files answer different questions; say which is which -->
         <div class="savegroup">
-          <span class="savelabel">one tile</span>
+          <span class="savelabel">One tile<em>for the printer</em></span>
           <button type="button" id="dlTilePng" class="solid" disabled>PNG</button>
           <button type="button" id="dlTileJpg" class="solid" disabled>JPEG</button>
         </div>
         <div class="savegroup">
-          <span class="savelabel">repeated</span>
+          <span class="savelabel">Repeated<em>to show someone</em></span>
           <button type="button" id="dlRepPng" class="solid" disabled>PNG</button>
           <button type="button" id="dlRepJpg" class="solid" disabled>JPEG</button>
         </div>

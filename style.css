@@ -216,7 +216,10 @@
 
   /* ---- save: two scopes (one tile / repeated) × two formats ---- */
   .savegroup{display:flex;align-items:center;gap:9px;margin-top:10px}
-  .savelabel{font-size:12.5px;font-weight:600;color:var(--muted);width:66px;flex:none}
+  /* the label carries the decision: which file is for whom */
+  .savelabel{font-size:12.5px;font-weight:600;color:var(--ink);width:118px;flex:none;
+    display:flex;flex-direction:column;line-height:1.25}
+  .savelabel em{font-style:normal;font-weight:400;font-size:12px;color:var(--muted)}
   .savegroup button{padding:9px}
 
   a:focus-visible,button:focus-visible,input:focus-visible,label:focus-visible{
@@ -228,6 +231,7 @@
     min-height:43px;padding:0 2px 10px}
   .bolt-head .label{margin:0 0 1px}
   .result-name{margin:0;font-family:var(--serif);font-size:18px;font-weight:400;color:var(--ink)}
+  .result-note{margin:3px 0 0;font-size:12.5px;line-height:1.45;color:var(--muted);max-width:72ch}
 
   .mode-switch{padding:12px}
   .mode-switch .label{margin-bottom:8px}
@@ -358,7 +362,8 @@
     .dials .field,#scatterBlock .field{margin-top:5px}
     .dials .field label,.dials .field output{line-height:1.25}
     .labelrow{margin:6px 0 4px}
-    #sizeBlock .savegroup{margin-top:5px}
+    #sizeBlock .savegroup{margin-top:4px}
+    #sizeBlock .savegroup button{padding:6px}
     #sizeBlock .exportwarn{margin-top:5px;padding:5px 9px;line-height:1.4}
     #sizeBlock .exportwarn{margin-top:6px;padding:6px 9px;font-size:12px}
   }

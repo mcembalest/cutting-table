@@ -13,7 +13,17 @@
   const rulerTop=$('rulerTop'),rulerLeft=$('rulerLeft');
   const bolt=$('bolt'),welcome=$('welcome'),welcomeBtn=$('welcomeBtn'),
         frame=$('frame'),boltbar=$('boltbar'),stages=$('stages');
-  const resultName=$('resultName'),controlPane=$('controlPane'),modeTabs=$('modeTabs');
+  const resultName=$('resultName'),resultNote=$('resultNote'),
+        controlPane=$('controlPane'),modeTabs=$('modeTabs');
+  // One plain sentence for whatever the centre is currently showing. The
+  // preview note is the load-bearing one: the layout preview is a stand-in for
+  // the RHYTHM, and without saying so it reads as "this is what I will get".
+  const RESULT_NOTE={
+    gen:'Redrawn clean and flat, then made to repeat seamlessly. Save it below.',
+    preview:'The rhythm only, built from your crop. Generating redraws your fabric on it — the result will not look like this.',
+    scatter:'Shapes lifted off your cloth, set on a fresh ground. Repeats seamlessly.',
+    sym:'Your crop folded into one tile that repeats seamlessly, keeping the fabric\'s own texture.',
+  };
   const modeButtons=[...document.querySelectorAll('[data-control-view]')];
   const TILE=512;                      // master working resolution
   let img=null;
@@ -21,7 +31,7 @@
   let crop={cx:0,cy:0,side:0};
   const genBtn=$('genBtn'),genStatus=$('genStatus'),genBlock=$('genBlock');
   const strengthField=$('strengthField'),strengthIn=$('strength'),strengthVal=$('strengthVal'),genResults=$('genResults');
-  const GEN_HINT='The preview beside is instant. Generating redraws your fabric clean and flat on that rhythm — about 30–60 seconds.';
+  const GEN_HINT='Takes about 30–60 seconds. Generate a few and pick your favourite.';
   let genTile=null,useGen=false,generating=false;   // AI-generated seamless tile
   let genList=[],genSel=-1;                          // recent results, for pick-from-a-few
   let controlView='generate',lastSym='o';            // only one method panel is visible
@@ -611,6 +621,7 @@
       frame.hidden=boltbar.hidden=stages.hidden=true;
       controlPane.hidden=true;
       resultName.textContent='Waiting for an image';
+      resultNote.textContent='';
       return;
     }
     controlPane.hidden=false;
@@ -623,10 +634,10 @@
       master.getContext('2d').drawImage(genTile,0,0);
     }else if(isScatter())ensureScatter();
     else symTile(TILE);
-    if(useGen)resultName.textContent='Generated clean pattern';
-    else if(previewing())resultName.textContent=LAYOUT_NAME[layoutOf()]+' preview';
-    else if(isScatter())resultName.textContent='Motif set';
-    else resultName.textContent=(curSig()&&curSig().label)||'Pattern preview';
+    if(useGen){resultName.textContent='Generated clean pattern';resultNote.textContent=RESULT_NOTE.gen;}
+    else if(previewing()){resultName.textContent=LAYOUT_NAME[layoutOf()]+' rhythm';resultNote.textContent=RESULT_NOTE.preview;}
+    else if(isScatter()){resultName.textContent='Motif set';resultNote.textContent=RESULT_NOTE.scatter;}
+    else{resultName.textContent=(curSig()&&curSig().label)||'Pattern preview';resultNote.textContent=RESULT_NOTE.sym;}
     ensureThumbs();
     drawHero();drawStages();buildRulers();updateExport();
     ['dlTilePng','dlTileJpg','dlRepPng','dlRepJpg'].forEach(id=>$(id).disabled=false);

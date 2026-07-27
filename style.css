@@ -6,6 +6,9 @@
     --thread:#bd843c;
     --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    /* system serif only — the app must still work opened straight from disk,
+       so no webfonts. This is the voice: a studio, not a workshop press. */
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Hoefler Text",Georgia,serif;
     --r:12px;
   }
   *{box-sizing:border-box}
@@ -17,31 +20,17 @@
   /* ---- masthead: the machine's nameplate ---- */
   .masthead{display:flex;align-items:center;justify-content:space-between;gap:16px;
     padding:6px 2px 22px;flex-wrap:wrap}
-  /* an embossed metal plate riveted to the press */
-  .nameplate{position:relative;display:flex;align-items:center;gap:11px;
-    padding:11px 18px;border-radius:11px;
-    background:linear-gradient(180deg,#3a5988 0%,#2f4a75 55%,#294067 100%);
-    border:1px solid #22365a;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 5px rgba(0,0,0,.32),
-      0 3px 8px rgba(31,28,24,.18)}
-  .nameplate::before,.nameplate::after{content:"";position:absolute;bottom:7px;width:5px;height:5px;
-    border-radius:50%;background:radial-gradient(circle at 35% 30%,#e6ecf5,#8397ba);
-    box-shadow:0 1px 1px rgba(0,0,0,.45),inset 0 0 0 .5px rgba(0,0,0,.2)}
-  .nameplate::before{left:8px}.nameplate::after{right:8px}
-  .plate-mark{width:20px;height:20px;border-radius:4px;
+  /* a wordmark on the cloth, not a nameplate bolted to a machine */
+  .nameplate{display:flex;align-items:baseline;gap:10px}
+  /* the mark is a scrap of weave: fine warp over finer weft */
+  .plate-mark{width:19px;height:19px;border-radius:3px;align-self:center;
     background-image:
-      repeating-linear-gradient(90deg,#cddffb 0 3px,transparent 3px 6px),
-      repeating-linear-gradient(0deg,#9db8e6 0 3px,transparent 3px 6px);
-    background-color:#22365a;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
-  .plate-name{font-family:var(--mono);font-weight:700;letter-spacing:.15em;
-    font-size:20px;color:#f2f6fc;text-shadow:0 1px 1px rgba(0,0,0,.4)}
-  .plate-model{font-family:var(--mono);font-weight:700;font-size:13px;letter-spacing:.06em;
-    color:#3a2a12;background:linear-gradient(180deg,#eebc6b,#cf9436);
-    padding:2px 8px;border-radius:5px;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 1px 2px rgba(0,0,0,.35)}
-  .plate-tag{font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;
-    color:#a9c1e8;align-self:flex-end;padding-bottom:3px}
-  @media(max-width:600px){.plate-tag{display:none}}
+      repeating-linear-gradient(90deg,color-mix(in srgb,var(--indigo) 60%,transparent) 0 2px,transparent 2px 5px),
+      repeating-linear-gradient(0deg,color-mix(in srgb,var(--indigo) 32%,transparent) 0 2px,transparent 2px 5px)}
+  .plate-name{font-family:var(--serif);font-size:25px;font-weight:400;
+    letter-spacing:.005em;color:var(--ink)}
+  .plate-model{font-family:var(--serif);font-size:25px;font-weight:400;font-style:italic;
+    letter-spacing:.005em;color:var(--indigo)}
 
   /* ---- bench layout ---- */
   .bench{display:grid;grid-template-columns:330px 1fr;gap:22px;align-items:start}
@@ -151,7 +140,8 @@
     transition:.18s}
   .welcome.dropping{border-color:var(--indigo);border-style:solid;background:var(--indigo-wash)}
   .welcome-mark{width:74px;height:74px}
-  .welcome h2{margin:2px 0 0;font-size:22px;font-weight:650;letter-spacing:-.01em;color:var(--ink)}
+  .welcome h2{margin:2px 0 0;font-family:var(--serif);font-size:25px;font-weight:400;
+    letter-spacing:0;color:var(--ink)}
   .welcome p{margin:0;max-width:42ch;color:var(--muted);font-size:14.5px;line-height:1.6}
   .welcome-btn{flex:none;width:auto;padding:12px 24px;font-size:15px;margin-top:6px}
   .welcome-hint{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;
@@ -225,7 +215,7 @@
   .bolt-head{display:flex;align-items:center;justify-content:space-between;gap:14px;
     min-height:43px;padding:0 2px 10px}
   .bolt-head .label{margin:0 0 1px}
-  .result-name{margin:0;font-size:15px;font-weight:650;color:var(--ink)}
+  .result-name{margin:0;font-family:var(--serif);font-size:18px;font-weight:400;color:var(--ink)}
 
   .mode-switch{padding:12px}
   .mode-switch .label{margin-bottom:8px}
@@ -242,10 +232,8 @@
     .studio{width:100%;max-width:none;height:100vh;margin:0;padding:14px 18px 18px;
       display:flex;flex-direction:column}
     .masthead{flex:none;padding:0 2px 12px}
-    .nameplate{padding:8px 15px;border-radius:9px}
     .plate-mark{width:17px;height:17px}
-    .plate-name{font-size:17px}
-    .plate-model{font-size:11px}
+    .plate-name,.plate-model{font-size:22px}
 
     /* The hero canvas is height-limited, so width beyond it is wasted; the
        control pane is where pixels actually buy something (17 thumbnails).

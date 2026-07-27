@@ -16,14 +16,18 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = path.dirname(fileURLToPath(import.meta.url));
 const SHOT = process.argv[2] || path.join(REPO, 'shots');
-const SITE = 'http://localhost:8787/';
+// Own port by default: 8787 may belong to another project's dev server, and a
+// stranger's app answering on it fails in confusing ways. PORT overrides.
+const PORT = +(process.env.PORT || 8799);
+const SITE = `http://localhost:${PORT}/`;
 
-// bring up the dev server ourselves if nothing is listening
+// bring up the dev server ourselves if ours is not already listening
 let server = null;
-const up = async () => fetch(SITE).then(r => r.ok).catch(() => false);
+const up = async () => fetch(SITE).then(r => r.text()).then(t => t.includes('id="workspace"')).catch(() => false);
 if (!await up()) {
-  server = spawn('node', [path.join(REPO, 'server.mjs')], { stdio: 'ignore' });
+  server = spawn('node', [path.join(REPO, 'server.mjs')], { stdio: 'ignore', env: { ...process.env, PORT } });
   for (let i = 0; i < 40 && !await up(); i++) await new Promise(r => setTimeout(r, 150));
+  if (!await up()) { console.error(`no Cutting Table on ${SITE} — is the port taken?`); process.exit(1); }
 }
 fs.mkdirSync(SHOT, { recursive: true });
 

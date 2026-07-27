@@ -247,8 +247,11 @@
     .plate-name{font-size:17px}
     .plate-model{font-size:11px}
 
+    /* The hero canvas is height-limited, so width beyond it is wasted; the
+       control pane is where pixels actually buy something (17 thumbnails).
+       Hand the slack to the pane and let the centre keep only what it draws. */
     .bench{flex:1;min-height:0;display:grid;
-      grid-template-columns:minmax(250px,290px) minmax(430px,1fr) minmax(280px,320px);
+      grid-template-columns:minmax(230px,280px) minmax(360px,1fr) minmax(300px,400px);
       gap:12px;align-items:stretch}
     .bench:has(.control-pane[hidden]){grid-template-columns:minmax(250px,290px) minmax(0,1fr)}
     .rail,.control-pane{min-width:0;min-height:0}
@@ -279,32 +282,51 @@
     .control-pane{display:flex;flex-direction:column;gap:10px}
     .control-stage{flex:1;min-height:0}
     .control-stage>.block:not([hidden]){height:100%;overflow:auto;padding:12px}
-    #methodBlock{overflow:auto}   /* 17 chips: let the last row scroll into view */
     .control-stage>.block>.label{margin-bottom:8px}
+    /* the method tabs are self-labelling; the heading was 30px of nothing */
+    .mode-switch{padding:6px}
+    .mode-switch .label{display:none}
     #sizeBlock{flex:none;padding:12px}
     #sizeBlock>.label{margin-bottom:6px}
     #sizeBlock .field{margin-top:7px}
+    .nums{display:flex;gap:10px}          /* tile and DPI share one row */
+    .nums .field.num{flex:1;min-width:0}
+    .nums .field.num input{width:60px}
+    .nums .field.num label{min-width:0}
     #sizeBlock .export{margin-top:8px;font-size:10.5px;line-height:1.4;min-height:0}
     #sizeBlock .savegroup{margin-top:7px}
     #sizeBlock .savegroup button{padding:7px}
 
-    .sigrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-    .sigchip canvas{height:30px}
-    .sigcap{padding:4px 5px 5px}
-    .sigcap b{font-size:9.5px;line-height:1.15}
+    /* Both pickers FILL their panel: the grid takes the leftover height and each
+       thumbnail grows into its cell, so the chips are as large as the space
+       allows and nothing ever needs scrolling. object-fit keeps the pattern
+       undistorted when the cell is a different shape than the drawn bitmap. */
+    #methodBlock,#genBlock{display:flex;flex-direction:column;overflow:hidden}
+    .sigrid{flex:1;min-height:0;grid-template-columns:repeat(3,minmax(0,1fr));
+      grid-template-rows:repeat(6,minmax(0,1fr));gap:6px}
+    /* the previews absorb the leftover height — everything else keeps its size
+       (the global button{flex:1} would otherwise inflate Generate into a slab) */
+    #genBlock>*{flex:none}
+    #layoutRow{flex:1;min-height:0;grid-template-rows:repeat(2,minmax(0,1fr))}
+    #methodBlock .sigchip,#layoutRow .laychip{display:flex;flex-direction:column;min-height:0}
+    #methodBlock .sigchip canvas,#layoutRow .laychip canvas{flex:1;min-height:0;
+      height:auto;width:100%;object-fit:cover}
+    .sigcap{padding:4px 6px 5px}
+    .sigcap b{font-size:11px;line-height:1.15}
     .laygrid{gap:6px}
-    .laychip canvas{height:56px}
     /* the five sets fit one row here, which keeps the four dials above the fold */
     .setgrid{grid-template-columns:repeat(5,minmax(0,1fr))}
-    .setgrid canvas{height:34px}
     .setgrid .sigcap{padding:3px 2px 4px;text-align:center}
-    .setgrid .sigcap b{font-size:8.5px;letter-spacing:-.01em}
+    .setgrid .sigcap b{font-size:9.5px;letter-spacing:-.01em}
     .label.sub{margin:12px 0 6px}
     .labelrow{margin:11px 0 6px}
     .genbtn{padding:10px}
     .genstatus{margin-top:8px}
-    .motifstrip{margin-top:8px}
-    .mchip{width:38px;height:38px}
+    /* the lifted shapes are a picker too — bigger, but bounded so a photo that
+       yields a dozen motifs can never push the dials below the fold */
+    .motifstrip{margin-top:8px;max-height:106px;overflow:auto}
+    .mchip{width:46px;height:46px}
+    .setgrid canvas{height:44px}
     #scatterBlock .field{margin-top:9px}
     /* four dials, two up: name and value on top, slider under — the whole
        placement set stays in view on a laptop instead of scrolling out */
@@ -321,13 +343,12 @@
     .masthead{padding-bottom:8px}
     .stages{height:96px}
     .stage canvas{max-width:62px;max-height:62px}
-    .sigchip canvas{height:22px}
-    .sigcap{padding:2px 4px 3px}
-    .sigcap b{font-size:8.5px;line-height:1.1}
-    .laychip canvas{height:44px}
-    .setgrid canvas{height:32px}
+    .sigcap{padding:2px 5px 3px}
+    .sigcap b{font-size:10px;line-height:1.1}
     /* short screens: buy back the last rows so the dials stay in view */
-    .mchip{width:34px;height:34px}
+    .mchip{width:40px;height:40px}
+    .motifstrip{max-height:88px}
+    .setgrid canvas{height:36px}
     #ground{height:24px}
     .ghost.tiny{padding:4px 9px}
     .dials{gap:0 12px}

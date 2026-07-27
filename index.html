@@ -208,15 +208,17 @@
 
       <div class="block" id="sizeBlock" hidden>
         <p class="label">Print size</p>
-        <div class="field num">
-          <label for="cm">tile</label>
-          <input type="number" id="cm" value="20" min="1" step="1">
-          <span class="suffix">cm wide</span>
-        </div>
-        <div class="field num">
-          <label for="dpi">detail</label>
-          <input type="number" id="dpi" value="300" min="72" step="1">
-          <span class="suffix">DPI</span>
+        <div class="nums">
+          <div class="field num">
+            <label for="cm">tile</label>
+            <input type="number" id="cm" value="20" min="1" step="1">
+            <span class="suffix">cm wide</span>
+          </div>
+          <div class="field num">
+            <label for="dpi">detail</label>
+            <input type="number" id="dpi" value="300" min="72" step="1">
+            <span class="suffix">DPI</span>
+          </div>
         </div>
         <p class="export" id="exportLine"></p>
         <div class="savegroup">

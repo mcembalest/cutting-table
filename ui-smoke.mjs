@@ -83,12 +83,21 @@ async function geometry(tag) {
       const lab = f.querySelector('label');
       if (lab && lab.scrollWidth > lab.clientWidth + 1) out.clipped.push(`${f.id || f.className}: label "${lab.textContent.trim()}" ${lab.scrollWidth}>${lab.clientWidth}`);
     }
-    // panel content taller than its scroll box with no way to scroll
+    // A method panel must fit its box: everything visible, no scrolling. (The
+    // motif strip is allowed its own bounded scroll — it holds an unknown
+    // number of lifted shapes — so it is measured out of the panel's total.)
     for (const b of document.querySelectorAll('.control-stage > .block')) {
       if (b.hidden) continue;
-      const cs = getComputedStyle(b);
-      if (b.scrollHeight > b.clientHeight + 2 && cs.overflowY === 'hidden')
-        out.clipped.push(`${b.id}: content ${b.scrollHeight} clipped to ${b.clientHeight}`);
+      const strip = b.querySelector('.motifstrip');
+      const slack = strip ? Math.max(0, strip.scrollHeight - strip.clientHeight) : 0;
+      if (b.scrollHeight - slack > b.clientHeight + 2)
+        out.clipped.push(`${b.id}: needs ${b.scrollHeight - slack}px, has ${b.clientHeight}px`);
+    }
+    // thumbnails big enough to read a pattern from
+    for (const [sel, min] of [['#sigrid canvas', 1800], ['#layoutRow canvas', 6000]]) {
+      const c = document.querySelector(sel); if (!c || !c.offsetParent) continue;   // hidden panel
+      const r = c.getBoundingClientRect(), area = Math.round(r.width * r.height);
+      if (area < min) out.clipped.push(`${sel} thumbnail only ${Math.round(r.width)}×${Math.round(r.height)} (${area}px², want ${min})`);
     }
     return out;
   });

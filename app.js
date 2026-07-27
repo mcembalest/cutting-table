@@ -496,7 +496,7 @@
     motifs.forEach(m=>{
       const b=document.createElement('button');b.type='button';b.className='mchip';
       const t=document.createElement('canvas');
-      const s=Math.min(1,42/Math.max(m.w,m.h));
+      const s=Math.min(1,50/Math.max(m.w,m.h));   // matches the .mchip box
       t.width=Math.max(1,Math.round(m.w*s));t.height=Math.max(1,Math.round(m.h*s));
       t.getContext('2d').drawImage(m.cv,0,0,t.width,t.height);
       b.appendChild(t);

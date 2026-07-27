@@ -78,6 +78,14 @@ return to one long scrolling control rail.
   export code handles W×H masters.
 - Fundamental domains sample from the CENTRE of the crop box (people frame the
   subject in the middle); the crop overlay must always match prepDomain.
+- The thumbnails are the interface — she picks a repeat by eye, not by name, so
+  the pickers FILL their panel: the grid takes the leftover height and each
+  chip's canvas grows into its cell (`#methodBlock`/`#genBlock` are flex
+  columns; the canvases are `flex:1` + `object-fit:cover`). Never go back to
+  fixed chip heights, and never solve a cramped panel with a scrollbar — take
+  the space from the centre column instead, whose hero canvas is height-limited
+  and has width to spare. `npm run test:ui` fails if a panel needs scrolling or
+  a thumbnail drops below a legible area.
 
 ## Access
 The deployed Worker is guarded by Cloudflare Access (one-time PIN to an

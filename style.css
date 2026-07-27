@@ -1,9 +1,12 @@
   :root{
     --ground:#e7e4dc; --surface:#fcfbf8; --sunk:#f1efe8;
-    --ink:#1f1c18; --muted:#847e72; --faint:#a8a094;
+    /* Greys are held to WCAG AA (4.5:1) on --surface, not chosen by eye: the old
+       #847e72 / #a8a094 measured 3.9:1 and 2.25:1, which vanish at low acuity.
+       a11y-audit.mjs re-measures these against what is actually behind them. */
+    --ink:#1f1c18; --muted:#615b51; --faint:#6e685d;
     --line:#d7d2c7; --line-soft:#e4e0d6;
     --indigo:#33517e; --indigo-deep:#2a4269; --indigo-wash:#eaeff6;
-    --thread:#bd843c;
+    --thread:#935f1d;      /* warning text; was #bd843c at 2.6:1 */
     --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
     /* system serif only — the app must still work opened straight from disk,
@@ -39,8 +42,12 @@
   .rail{display:flex;flex-direction:column;gap:14px}
   .block{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);
     padding:16px 16px 18px}
-  .label{margin:0 0 12px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;
-    text-transform:uppercase;color:var(--muted)}
+  /* Words are set in the sans at readable sizes, sentence case: letterspaced
+     uppercase micro-type destroys the word shape, which is the first thing
+     imperfect vision reaches for. Mono is kept for NUMBERS, where the fixed
+     advance actually helps scanning. */
+  .label{margin:0 0 10px;font-size:12.5px;font-weight:600;letter-spacing:.01em;
+    color:var(--muted)}
 
   .drop{display:flex;align-items:center;justify-content:center;text-align:center;
     min-height:104px;padding:16px;border:1.5px dashed var(--line);border-radius:10px;
@@ -55,23 +62,27 @@
   .field{display:flex;align-items:center;gap:10px;margin-top:12px}
   /* min-width, not width: short labels all line up at 52px, and a longer one
      pushes the control across instead of printing on top of it */
-  .field label{font-family:var(--mono);font-size:11px;letter-spacing:.12em;
-    text-transform:uppercase;color:var(--muted);min-width:52px;flex:none;
-    white-space:nowrap}
-  .field output,.field .suffix{font-family:var(--mono);font-size:12px;color:var(--faint);
-    min-width:46px;white-space:nowrap}
+  .field label{font-size:12.5px;font-weight:600;letter-spacing:.01em;
+    color:var(--muted);min-width:56px;flex:none;white-space:nowrap}
+  /* a slider's value is data, not decoration — it reads at full ink */
+  .field output,.field .suffix{font-family:var(--mono);font-size:12.5px;
+    color:var(--ink);min-width:52px;white-space:nowrap}
+  .field .suffix{color:var(--muted)}
   .field.num input{width:74px;flex:none;font-family:var(--mono);font-size:14px;
     padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);
     color:var(--ink)}
   .field.wide label{min-width:0}
-  input[type=range]{flex:1;accent-color:var(--indigo);height:3px}
+  /* the track was 3px tall, which is also a 3px-tall thing to hit; the native
+     control gives a real target and a visible thumb */
+  input[type=range]{flex:1;accent-color:var(--indigo);height:18px}
 
   .sigrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
   .sigchip{display:block;border:1px solid var(--line);border-radius:9px;background:var(--surface);
     cursor:pointer;overflow:hidden;transition:.14s}
   .sigchip:hover{border-color:var(--faint)}
   .sigchip:has(input:checked){border-color:var(--indigo);background:var(--indigo-wash);
-    box-shadow:0 0 0 1px var(--indigo)}
+    box-shadow:0 0 0 2px var(--indigo)}
+  .sigchip:has(input:checked) .sigcap{background:var(--indigo);color:#fff}
   .sigchip canvas{display:block;width:100%;height:64px;background:var(--sunk)}
   .sigcap{display:block;padding:7px 9px 8px}
   .sigcap b{display:block;font-size:12.5px;font-weight:650;line-height:1.3}
@@ -82,7 +93,8 @@
     cursor:pointer;overflow:hidden;transition:.14s}
   .laychip:hover{border-color:var(--faint)}
   .laychip:has(input:checked){border-color:var(--indigo);background:var(--indigo-wash);
-    box-shadow:0 0 0 1px var(--indigo)}
+    box-shadow:0 0 0 2px var(--indigo)}
+  .laychip:has(input:checked) .sigcap{background:var(--indigo);color:#fff}
   .laychip canvas{display:block;width:100%;height:70px;background:var(--sunk)}
   .setgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .setgrid canvas{height:52px;background:var(--surface)}
@@ -102,9 +114,13 @@
   .choice-body b{font-size:14px;font-weight:650}
   .choice-body em{font-style:normal;font-size:12px;color:var(--muted);line-height:1.4}
 
-  .export{margin:14px 0 0;font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;
+  .export{margin:14px 0 0;font-family:var(--mono);font-size:12.5px;letter-spacing:.01em;
     color:var(--muted);min-height:16px}
-  .export.warn{color:var(--thread)}
+  /* a warning should be identifiable as one before it is readable: shape and a
+     rule carry it at low acuity, where an amber tint alone does not */
+  .exportwarn{margin:8px 0 0;font-size:12.5px;line-height:1.45;color:var(--thread);
+    font-weight:600;background:#fbf2e4;border-left:3px solid var(--thread);
+    border-radius:0 6px 6px 0;padding:7px 10px}
 
   .btnrow{display:flex;gap:9px;margin-top:14px}
   .choices.row{flex-direction:row;margin-top:12px}
@@ -114,11 +130,11 @@
   .mchip{width:46px;height:46px;padding:0;border:1px solid var(--line);border-radius:7px;
     background:#fff;cursor:pointer;overflow:hidden;display:flex;align-items:center;justify-content:center}
   .mchip canvas{max-width:100%;max-height:100%}
-  .mchip.off{opacity:.28}
+  .mchip.off{opacity:.34;border-style:dashed;background:var(--sunk)}
   .mchip:hover{border-color:var(--indigo)}
   .motifstrip .none{font-size:12px;color:var(--muted)}
   #ground{width:44px;height:30px;padding:2px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
-  .ghost.tiny{padding:5px 10px;font-size:11.5px;margin-left:auto}
+  .ghost.tiny{padding:5px 10px;font-size:12.5px;margin-left:auto}
   button{flex:1;font:inherit;cursor:pointer;border-radius:9px;transition:.14s;
     font-size:13.5px;padding:10px}
   .ghost{background:var(--sunk);border:1px solid var(--line);color:var(--ink)}
@@ -126,7 +142,7 @@
   .solid{background:var(--indigo);border:1px solid var(--indigo-deep);color:#fff;
     font-weight:600;letter-spacing:.02em}
   .solid:hover:not(:disabled){background:var(--indigo-deep)}
-  button:disabled{opacity:.45;cursor:not-allowed}
+  button:disabled{opacity:.62;cursor:not-allowed}
 
   /* ---- the bolt (hero) ---- */
   .bolt{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);
@@ -144,14 +160,13 @@
     letter-spacing:0;color:var(--ink)}
   .welcome p{margin:0;max-width:42ch;color:var(--muted);font-size:14.5px;line-height:1.6}
   .welcome-btn{flex:none;width:auto;padding:12px 24px;font-size:15px;margin-top:6px}
-  .welcome-hint{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;
-    text-transform:uppercase;color:var(--faint);margin-top:-4px}
+  .welcome-hint{font-size:13px;color:var(--faint);margin-top:-4px}
   .frame{display:grid;grid-template-columns:34px 1fr;grid-template-rows:24px 1fr;
     background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:8px;gap:0}
   .corner{grid-column:1;grid-row:1;position:relative}
   .corner::after{content:"cm";position:absolute;inset:0;display:grid;place-items:center;
-    font-family:var(--mono);font-size:9px;color:var(--faint);letter-spacing:.08em}
-  .ruler{font-family:var(--mono);font-size:9.5px;color:var(--faint);position:relative}
+    font-family:var(--mono);font-size:11px;color:var(--faint)}
+  .ruler{font-family:var(--mono);font-size:12px;color:var(--faint);position:relative}
   .ruler-top{grid-column:2;grid-row:1;display:flex;justify-content:space-between;
     align-items:flex-end;padding:0 1px 3px;border-bottom:1px solid var(--line)}
   .ruler-left{grid-column:1;grid-row:2;display:flex;flex-direction:column;
@@ -169,13 +184,12 @@
   .boltbar{display:flex;align-items:center;gap:20px;margin-top:16px;flex-wrap:wrap}
   .boltbar .field{margin-top:0;flex:1;min-width:190px}
   .toggle{display:inline-flex;align-items:center;gap:8px;cursor:pointer;
-    font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
-    color:var(--muted);user-select:none}
-  .toggle input{accent-color:var(--indigo);width:15px;height:15px}
+    font-size:12.5px;font-weight:600;color:var(--muted);user-select:none}
+  .toggle input{accent-color:var(--indigo);width:17px;height:17px}
   /* ---- AI generate ---- */
   .genbtn{width:100%;padding:12px}
   .genbtn:disabled{opacity:.7}
-  .genstatus{margin:10px 0 0;font-size:12px;line-height:1.5;color:var(--muted)}
+  .genstatus{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
   .genstatus.err{color:var(--thread)}
   #genBlock.active{border-color:var(--indigo);box-shadow:0 0 0 1px var(--indigo)}
   #layoutRow{margin-bottom:12px}
@@ -196,15 +210,13 @@
     align-items:center;gap:8px}
   .stage canvas{width:100%;max-width:128px;height:auto;display:block;
     border:1px solid var(--line);border-radius:6px;background:var(--surface)}
-  .stage figcaption{font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;
-    text-transform:uppercase;color:var(--faint)}
+  .stage figcaption{font-size:12px;color:var(--faint)}
   .stagearrow{flex:none;color:var(--faint);font-size:16px;padding-bottom:18px}
   .stage.hidden,.stagearrow.hidden{display:none}
 
   /* ---- save: two scopes (one tile / repeated) × two formats ---- */
   .savegroup{display:flex;align-items:center;gap:9px;margin-top:10px}
-  .savelabel{font-family:var(--mono);font-size:10px;letter-spacing:.12em;
-    text-transform:uppercase;color:var(--muted);width:62px;flex:none}
+  .savelabel{font-size:12.5px;font-weight:600;color:var(--muted);width:66px;flex:none}
   .savegroup button{padding:9px}
 
   a:focus-visible,button:focus-visible,input:focus-visible,label:focus-visible{
@@ -221,11 +233,11 @@
   .mode-switch .label{margin-bottom:8px}
   .mode-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:4px;
     border-radius:10px;background:var(--sunk);border:1px solid var(--line-soft)}
-  .mode-tab{min-width:0;padding:8px 5px;border:0;border-radius:7px;background:transparent;
-    color:var(--muted);font-size:12px;font-weight:650}
+  .mode-tab{min-width:0;padding:9px 5px;border:0;border-radius:7px;background:transparent;
+    color:var(--muted);font-size:13.5px;font-weight:650}
   .mode-tab:hover{background:var(--surface);color:var(--ink)}
-  .mode-tab.active{background:var(--surface);color:var(--indigo);
-    box-shadow:0 1px 3px rgba(31,28,24,.12),inset 0 0 0 1px var(--line)}
+  .mode-tab.active{background:var(--indigo);color:#fff;
+    box-shadow:0 1px 3px rgba(31,28,24,.18)}
 
   @media(min-width:981px){
     body{overflow:hidden}
@@ -281,7 +293,8 @@
     .nums .field.num{flex:1;min-width:0}
     .nums .field.num input{width:60px}
     .nums .field.num label{min-width:0}
-    #sizeBlock .export{margin-top:8px;font-size:10.5px;line-height:1.4;min-height:0}
+    #sizeBlock .export{margin-top:8px;font-size:12px;line-height:1.45;min-height:0}
+    #sizeBlock .exportwarn{font-size:12px}
     #sizeBlock .savegroup{margin-top:7px}
     #sizeBlock .savegroup button{padding:7px}
 
@@ -300,12 +313,12 @@
     #methodBlock .sigchip canvas,#layoutRow .laychip canvas{flex:1;min-height:0;
       height:auto;width:100%;object-fit:cover}
     .sigcap{padding:4px 6px 5px}
-    .sigcap b{font-size:11px;line-height:1.15}
+    .sigcap b{font-size:12.5px;line-height:1.2}
     .laygrid{gap:6px}
     /* the five sets fit one row here, which keeps the four dials above the fold */
     .setgrid{grid-template-columns:repeat(5,minmax(0,1fr))}
     .setgrid .sigcap{padding:3px 2px 4px;text-align:center}
-    .setgrid .sigcap b{font-size:9.5px;letter-spacing:-.01em}
+    .setgrid .sigcap b{font-size:12px;letter-spacing:-.015em}
     .label.sub{margin:12px 0 6px}
     .labelrow{margin:11px 0 6px}
     .genbtn{padding:10px}
@@ -321,8 +334,8 @@
     .dials{grid-template-columns:1fr 1fr;gap:2px 12px;margin-top:8px}
     .dials .field{display:grid;grid-template-columns:1fr auto;align-items:baseline;
       gap:0 6px;margin-top:6px}
-    .dials .field label{min-width:0;font-size:10px}
-    .dials .field output{min-width:0;text-align:right;font-size:10.5px}
+    .dials .field label{min-width:0;font-size:12px}
+    .dials .field output{min-width:0;text-align:right;font-size:12px}
     .dials .field input[type=range]{grid-column:1/-1;margin-top:2px}
   }
 
@@ -332,17 +345,22 @@
     .stages{height:96px}
     .stage canvas{max-width:62px;max-height:62px}
     .sigcap{padding:2px 5px 3px}
-    .sigcap b{font-size:10px;line-height:1.1}
-    /* short screens: buy back the last rows so the dials stay in view */
+    .sigcap b{font-size:12px;line-height:1.15}
+    /* short screens: buy back the last rows so the dials stay in view. The type
+       sizes are NOT part of this budget — legibility is the point; spacing is
+       what gives. */
     .mchip{width:40px;height:40px}
-    .motifstrip{max-height:88px}
-    .setgrid canvas{height:36px}
+    .motifstrip{max-height:88px;margin-top:6px}
+    .setgrid canvas{height:32px}
     #ground{height:24px}
     .ghost.tiny{padding:4px 9px}
     .dials{gap:0 12px}
-    .dials .field{margin-top:4px}
-    .labelrow{margin:8px 0 5px}
-    #sizeBlock .export{max-height:30px;overflow:auto}
+    .dials .field,#scatterBlock .field{margin-top:5px}
+    .dials .field label,.dials .field output{line-height:1.25}
+    .labelrow{margin:6px 0 4px}
+    #sizeBlock .savegroup{margin-top:5px}
+    #sizeBlock .exportwarn{margin-top:5px;padding:5px 9px;line-height:1.4}
+    #sizeBlock .exportwarn{margin-top:6px;padding:6px 9px;font-size:12px}
   }
 
   @media(max-width:980px){

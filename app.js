@@ -7,7 +7,7 @@
   const hero=$('hero');
   const stagePiece=$('stagePiece'),stageTile=$('stageTile'),stageFabric=$('stageFabric'),
         stagePieceFig=$('stagePieceFig'),stageArrow1=$('stageArrow1');
-  const cmIn=$('cm'),dpiIn=$('dpi'),exportLine=$('exportLine');
+  const cmIn=$('cm'),dpiIn=$('dpi'),exportLine=$('exportLine'),exportWarn=$('exportWarn');
   const cropSizeIn=$('cropSize'),cropSizeVal=$('cropSizeVal');
   const repsIn=$('reps'),repsVal=$('repsVal'),seamsIn=$('seams');
   const rulerTop=$('rulerTop'),rulerLeft=$('rulerLeft');
@@ -706,13 +706,12 @@
     const px=targetPx(),a=useGen?1:aspect(),py=Math.round(px*a);
     const sp=useGen?(genTile?genTile.width:0):(img?Math.round(crop.side/disp.scale):0);   // pixels available for this tile
     const size=a===1?`${cmIn.value}cm`:`${cmIn.value} × ${(cmIn.value*a).toFixed(1)}cm`;
-    let t=`${px} × ${py} px  ·  ${size} @ ${dpiIn.value}dpi`;
-    exportLine.className='export';
-    if(img&&px>sp*1.25){
-      t+=`  ·  photo has ${sp}px — lower the tile or DPI`;
-      exportLine.className='export warn';
-    }
-    exportLine.textContent=t;
+    exportLine.textContent=`${px} × ${py} px  ·  ${size} @ ${dpiIn.value}dpi`;
+    // the warning is its own line: glued to the spec it read as more numbers,
+    // and it was the first thing to be truncated when space got tight
+    const under=img&&px>sp*1.25;
+    exportWarn.hidden=!under;
+    if(under)exportWarn.textContent=`Photo has ${sp}px — lower the tile size or DPI for a crisp print.`;
   }
   // Build the export off-screen: one seamless tile at print resolution, or the
   // repeated preview (reps × reps of that tile — still seamless, just a bigger

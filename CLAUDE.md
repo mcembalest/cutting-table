@@ -53,6 +53,7 @@ return to one long scrolling control rail.
 - `ui-smoke.mjs` — Playwright UI smoke test (see `npm run test:ui`). Chrome
   automation for this project goes through Playwright, not the browser
   extension.
+- `a11y-audit.mjs` — legibility guard (see `npm run test:a11y`).
 - `design/` — design brief + prototypes + proof renders (00-direction.md first).
 - `TODO.md` — parked ideas + code snippets preserved from the removed AI layer.
 - `public/` — GENERATED (`npm run build:site` copies the four site files).
@@ -61,6 +62,12 @@ return to one long scrolling control rail.
 ## Commands
 - `npm test` — engine invariants, no network. Run after any orbifold.js change.
   Tests import orbifold.js through `test_images/engine.mjs`.
+- `npm run test:a11y` — measures every visible string in all three panels at two
+  window heights (size + contrast against what is actually behind it) and exits
+  non-zero on any failure, then writes `see-normal/blurred/lowcontrast.png` via
+  Chrome's vision-deficiency emulation. LOOK at the blurred one after any type
+  or colour change — it is the fastest way to find what has quietly become
+  unreadable.
 - `npm run test:ui` — drives the real app in Playwright (starts its own server
   if none is up): layout previews, motif sets and their seams, export, and the
   AI path with `/generate` stubbed so no key is spent. It also fails on
@@ -70,6 +77,15 @@ return to one long scrolling control rail.
 - `node server.mjs` → http://localhost:8787 (AI generate reads `.env`)
 - `npm run deploy` — build:site + wrangler deploy (user runs this themselves).
   First-time only: `wrangler secret put OPENAI_API_KEY` so /generate works in prod.
+
+## Legibility (non-negotiable)
+Sanjana reads this at a cutting table, not a monitor. **No text below 12px, and
+every string at WCAG AA (4.5:1) against what is actually behind it** — the old
+9.5–11px letterspaced uppercase mono at 2.25:1 disappeared entirely under
+blurred-vision emulation. Words are set in the sans, sentence case; mono is for
+NUMBERS only. Selected state must survive blur (filled indigo caption bar, not a
+1px ring), and hit targets must be real (the slider track was once 3px tall).
+When a panel no longer fits, spacing gives — never type size.
 
 ## Invariants
 - Every exported tile must wrap seamlessly under translation; the test suite

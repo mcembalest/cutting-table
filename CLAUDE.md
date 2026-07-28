@@ -12,6 +12,12 @@ seamless — so nothing photographic is ever forced to tile (that corrupts). The
 orbifold symmetry groups remain as a secondary "controller". See the design brief
 and proofs in `design/` (00-direction.md is the entry point).
 
+Setup chrome gets out of the way once it has done its job: the drop box
+(`#imgBlock`) hides the moment a photo loads and hands its whole block to the
+crop, with "Change photo" in the crop header and a window-level drop handler
+(guarded by `defaultPrevented`) taking over. The crop canvas is focusable and
+takes arrow-key nudges — dragging cannot land a repeat on a motif exactly.
+
 The desktop UI is a persistent three-part workspace: source/crop on the left,
 the live repeated result in the centre, and one contextual method panel on the
 right. The source must remain visible and draggable beside the result so
@@ -96,12 +102,20 @@ When a panel no longer fits, spacing gives — never type size.
   subject in the middle); the crop overlay must always match prepDomain.
 - The thumbnails are the interface — she picks a repeat by eye, not by name, so
   the pickers FILL their panel: the grid takes the leftover height and each
-  chip's canvas grows into its cell (`#methodBlock`/`#genBlock` are flex
-  columns; the canvases are `flex:1` + `object-fit:cover`). Never go back to
+  chip's canvas is absolutely positioned over the whole cell, with the caption
+  as an opaque bar ON the image (a caption *under* the image made a chip whose
+  name wrapped to two lines shorter than its neighbours). Never go back to
   fixed chip heights, and never solve a cramped panel with a scrollbar — take
   the space from the centre column instead, whose hero canvas is height-limited
   and has width to spare. `npm run test:ui` fails if a panel needs scrolling or
   a thumbnail drops below a legible area.
+- A chip thumbnail shows the pattern TILED across the chip at the chip's own
+  aspect (`thumbInto`, `THUMB_ACROSS`), never one tile cover-fitted. The cells
+  are ~2.4:1 and the tiles are square-or-taller, so cover-fitting cropped away
+  the joins — the only thing that distinguishes many of the 17 from each other.
+  The canvas is sized from `getBoundingClientRect` × dpr, so thumbnails are
+  stale when the *view or window* changes, not just the crop: that is why
+  `thumbKeyNow()` includes both and `setControlView` forces `ensureThumbs(true)`.
 
 ## Access
 The deployed Worker is guarded by Cloudflare Access (one-time PIN to an

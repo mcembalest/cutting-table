@@ -5,7 +5,7 @@
   const fileInput=$('file'),drop=$('drop'),dropLabel=$('dropLabel');
   const master=$('master'),work=$('work'),srcDisp=$('srcDisp'),cropCanvas=$('crop');
   const hero=$('hero');
-  const stagePiece=$('stagePiece'),stageTile=$('stageTile'),stageFabric=$('stageFabric'),
+  const stagePiece=$('stagePiece'),stageTile=$('stageTile'),
         stagePieceFig=$('stagePieceFig'),stageArrow1=$('stageArrow1');
   const cmIn=$('cm'),dpiIn=$('dpi'),exportLine=$('exportLine'),exportWarn=$('exportWarn');
   const cropSizeIn=$('cropSize'),cropSizeVal=$('cropSizeVal');
@@ -48,6 +48,15 @@
   ['dragover','dragenter'].forEach(e=>welcome.addEventListener(e,ev=>{ev.preventDefault();welcome.classList.add('dropping');}));
   ['dragleave','drop'].forEach(e=>welcome.addEventListener(e,ev=>{ev.preventDefault();welcome.classList.remove('dropping');}));
   welcome.addEventListener('drop',ev=>{if(ev.dataTransfer.files[0])loadFile(ev.dataTransfer.files[0]);});
+  // once the drop box has gone, dropping a photo anywhere on the page still
+  // swaps it — and "Change photo" is the deliberate way in
+  $('changePhoto').addEventListener('click',()=>fileInput.click());
+  window.addEventListener('dragover',ev=>ev.preventDefault());
+  window.addEventListener('drop',ev=>{
+    if(ev.defaultPrevented)return;      // the drop box or the welcome panel took it
+    ev.preventDefault();
+    if(ev.dataTransfer&&ev.dataTransfer.files[0])loadFile(ev.dataTransfer.files[0]);
+  });
   function loadFile(f){
     if(!/image\/(png|jpeg)/.test(f.type)){alert('Please choose a PNG or JPEG.');return;}
     dropLabel.textContent=f.name;
@@ -72,6 +81,7 @@
     cropCanvas.width=disp.w;cropCanvas.height=disp.h;
     resetCropBox();
     ['cropWrap','controlPane','modeTabs','sizeBlock'].forEach(id=>$(id).hidden=false);
+    $('imgBlock').hidden=true;      // its job is done; the crop takes the room
     setControlView(controlView,false);
     render();
   }
@@ -137,6 +147,16 @@
   cropCanvas.addEventListener('touchstart',startDrag,{passive:false});
   cropCanvas.addEventListener('touchmove',moveDrag,{passive:false});
   cropCanvas.addEventListener('touchend',endDrag);
+  // Dragging is coarse — a mouse move is at best a display pixel, which is
+  // three or four source pixels. Arrows nudge one display pixel, Shift ten, so
+  // the repeat can be landed on a motif exactly.
+  cropCanvas.addEventListener('keydown',ev=>{
+    const step=ev.shiftKey?10:1;
+    const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[ev.key];
+    if(!d)return;
+    ev.preventDefault();
+    crop.cx+=d[0]*step;crop.cy+=d[1]*step;clampCrop();render();
+  });
   cropSizeIn.addEventListener('input',()=>{cropSizeVal.textContent=cropSizeIn.value+'%';
     crop.side=Math.min(disp.w,disp.h/aspect())*(+cropSizeIn.value/100);clampCrop();render();});
   $('resetCrop').addEventListener('click',()=>{resetCropBox();render();});
@@ -230,6 +250,7 @@
       genBlock.hidden=view!=='generate';
       $('methodBlock').hidden=view!=='symmetry';
       $('scatterBlock').hidden=view!=='scatter';
+      ensureThumbs(true);          // the chips just changed size or appeared
     }
     if(!activate||!img)return;
     if(view==='symmetry'){
@@ -367,41 +388,61 @@
   // Live signature thumbnails from the current crop (debounced; the sampling is
   // tiny so all eight render in a few ms).
   let thumbKey='',thumbTimer=null;
-  function ensureThumbs(){
+  // the chips are drawn at their box size, so the view and the window are part
+  // of what makes a thumbnail stale, not just the crop
+  const thumbKeyNow=()=>[crop.cx,crop.cy,crop.side,aspect(),controlView,innerWidth,innerHeight].join('|');
+  function ensureThumbs(now){
     if(!img)return;
-    const key=[crop.cx,crop.cy,crop.side,aspect()].join('|');
-    if(key===thumbKey)return;
+    const key=thumbKeyNow();
+    if(key===thumbKey&&!now)return;
     thumbKey=key;
-    clearTimeout(thumbTimer);thumbTimer=setTimeout(drawThumbs,120);
+    clearTimeout(thumbTimer);
+    // debounced while dragging the crop; immediate when a panel has just been
+    // revealed, so it is never briefly a grid of empty boxes
+    if(now)drawThumbs();else thumbTimer=setTimeout(drawThumbs,120);
   }
+  window.addEventListener('resize',()=>ensureThumbs());   // debounced, not immediate
   function drawThumbs(){
     if(!img)return;
     const savedW=work.width,savedH=work.height;
     for(const s of SIGNATURES){
-      const cv=sigThumbs[s.sig];if(!cv)continue;
-      thumbInto(cv,s.sig,s.aspect,1);
+      const cv=sigThumbs[s.sig];if(!cv||!cv.offsetParent)continue;   // skip the hidden panel
+      thumbInto(cv,s.sig,s.aspect);
     }
-    // layout previews repeat 2×2 — the point is the rhythm, not one tile
     for(const k in LAYOUT_SIG){
-      const cv=layoutThumbs[k];if(!cv)continue;
-      const s=sigOf(LAYOUT_SIG[k]);
-      thumbInto(cv,s.sig,s.aspect,2);
+      const cv=layoutThumbs[k];if(!cv||!cv.offsetParent)continue;
+      thumbInto(cv,sigOf(LAYOUT_SIG[k]).sig,sigOf(LAYOUT_SIG[k]).aspect);
     }
     work.width=savedW;work.height=savedH;
   }
-  // One thumbnail: fold the crop through `sig`, then cover-fit R×R of it.
-  function thumbInto(cv,sig,asp,R){
+  // One thumbnail: fold the crop through `sig`, then TILE the result across the
+  // chip at the chip's own shape.
+  //
+  // This used to cover-fit a single square tile into a cell that is roughly
+  // 2.4:1, which meant every chip showed the same horizontal slice of the same
+  // crop — the very thing that distinguishes p1 from pm from pg (what happens
+  // AT the join) was the part cropped away. Tiling puts at least one vertical
+  // and one horizontal seam inside every chip, so the chips differ from each
+  // other the way the printed cloth will.
+  const THUMB_ACROSS=2;
+  function thumbInto(cv,sig,asp){
+    const box=cv.getBoundingClientRect();
+    if(box.width<8||box.height<8)return;
+    // draw at device resolution and at the cell's true aspect: no CSS scaling,
+    // so nothing is squashed and the small captions stay crisp
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    const BW=Math.round(box.width*dpr),BH=Math.round(box.height*dpr);
+    if(cv.width!==BW||cv.height!==BH){cv.width=BW;cv.height=BH;}
     const SW=96,SH=Math.round(96*asp);
     const src=sampleCell(SW,SH);          // stretched for other-aspect sigs; fine at thumb size
     const t=unfold(src.data,SW,SH,sig,96);
     const tmp=document.createElement('canvas');tmp.width=t.width;tmp.height=t.height;
     tmp.getContext('2d').putImageData(new ImageData(t.data,t.width,t.height),0,0);
     const ctx=cv.getContext('2d');
-    const sc=Math.max(cv.width/(t.width*R),cv.height/(t.height*R));
-    const w=t.width*sc,h=t.height*sc;
-    ctx.clearRect(0,0,cv.width,cv.height);
+    const w=BW/THUMB_ACROSS,h=w*(t.height/t.width);
+    ctx.clearRect(0,0,BW,BH);
     ctx.imageSmoothingQuality='high';
-    for(let j=0;j<R;j++)for(let i=0;i<R;i++)ctx.drawImage(tmp,i*w,j*h,w,h);
+    for(let y=0;y<BH;y+=h)for(let x=0;x<BW;x+=w)ctx.drawImage(tmp,x,y,w,h);
   }
 
   // ---------- motifs: lift shapes off the cloth, set them on a lattice ----------
@@ -506,7 +547,10 @@
     motifs.forEach(m=>{
       const b=document.createElement('button');b.type='button';b.className='mchip';
       const t=document.createElement('canvas');
-      const s=Math.min(1,50/Math.max(m.w,m.h));   // matches the .mchip box
+      // fill the chip whichever way round the shape is, up or down: a small
+      // motif rendered at its own size was a speck in a box, and a row of
+      // specks is not a picker
+      const s=44/Math.max(m.w,m.h);
       t.width=Math.max(1,Math.round(m.w*s));t.height=Math.max(1,Math.round(m.h*s));
       t.getContext('2d').drawImage(m.cv,0,0,t.width,t.height);
       b.appendChild(t);
@@ -658,11 +702,10 @@
       ctx.setLineDash([]);
     }
   }
-  // ---------- stage strip: the piece → one tile → the print ----------
-  // A compact, always-visible view of the whole transformation: the irreducible
-  // piece she picks, that piece folded into one repeating tile, and the tile
-  // laid across the cloth. (Scatter has no fundamental domain, so its piece
-  // stage is hidden.)
+  // ---------- stage strip: the piece → the tile you save ----------
+  // The two things the centre does NOT already show: the irreducible piece the
+  // repeat is built from, and the single tile that is the export. (Scatter and
+  // the AI result have no fundamental domain, so the piece stage is hidden.)
   const pieceTmp=document.createElement('canvas');
   const fitBox=(cw,ch,w,h)=>{const s=Math.min(cw/w,ch/h);const dw=w*s,dh=h*s;return{dw,dh,ox:(cw-dw)/2,oy:(ch-dh)/2};};
   function drawStages(){
@@ -671,20 +714,12 @@
     stageArrow1.classList.toggle('hidden',!showPiece);
     if(showPiece)drawPiece(stagePiece);
     drawTileStage(stageTile);
-    drawFabric(stageFabric);
   }
   function drawTileStage(cv){
     const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
     ctx.imageSmoothingQuality='high';
     const f=fitBox(cv.width,cv.height,master.width,master.height);
     ctx.drawImage(master,f.ox,f.oy,f.dw,f.dh);
-  }
-  function drawFabric(cv){
-    const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
-    ctx.imageSmoothingQuality='high';
-    const R=3,a=master.height/master.width||1;
-    const f=fitBox(cv.width,cv.height,R,R*a),cw=f.dw/R,ch=f.dh/R;
-    for(let j=0;j<R;j++)for(let i=0;i<R;i++)ctx.drawImage(master,f.ox+i*cw,f.oy+j*ch,cw,ch);
   }
   // Render just the fundamental domain, clipped to its true polygon shape, so
   // she sees the exact bit of her photo the pattern is built from.

@@ -101,6 +101,7 @@
   .label.sub{margin:16px 0 8px}
   .labelrow{display:flex;align-items:center;gap:10px}
   .labelrow .label{margin:0}
+  #cropWrap>.labelrow{margin:0 0 10px}
   .labelrow button{flex:0 0 auto}
   .dials{display:grid;grid-template-columns:1fr}
 
@@ -262,7 +263,8 @@
     .source-pane{display:flex;flex-direction:column;gap:10px;overflow:hidden}
     .source-pane .block{padding:12px}
     .source-pane .label{margin-bottom:8px}
-    .source-pane:has(#cropWrap:not([hidden])) .drop{min-height:48px;padding:8px 12px}
+    .source-pane #imgBlock{flex:none}
+    #cropWrap>.labelrow{margin:0 0 8px}
     #cropWrap{flex:1;min-height:0;display:flex;flex-direction:column}
     #cropWrap .cropframe{flex:1;min-height:0}
     #cropWrap .cropframe canvas{width:auto;height:auto;max-width:100%;max-height:100%;
@@ -313,9 +315,20 @@
        (the global button{flex:1} would otherwise inflate Generate into a slab) */
     #genBlock>*{flex:none}
     #layoutRow{flex:1;min-height:0;grid-template-rows:repeat(2,minmax(0,1fr))}
-    #methodBlock .sigchip,#layoutRow .laychip{display:flex;flex-direction:column;min-height:0}
-    #methodBlock .sigchip canvas,#layoutRow .laychip canvas{flex:1;min-height:0;
-      height:auto;width:100%;object-fit:cover}
+    /* The caption sits ON the thumbnail rather than under it. Below it, a name
+       that wrapped to two lines ate that chip's image height — so the chips in
+       a row came out different sizes and the longest-named ones were the
+       hardest to see. As an opaque bar it costs the same pixels for every chip,
+       one line or two, and the image gets the whole cell. */
+    #methodBlock .sigchip,#layoutRow .laychip{display:block;position:relative;min-height:0}
+    #methodBlock .sigchip canvas,#layoutRow .laychip canvas{position:absolute;inset:0;
+      width:100%;height:100%;object-fit:cover}
+    #methodBlock .sigcap,#layoutRow .sigcap{position:absolute;left:0;right:0;bottom:0;
+      background:var(--surface);border-top:1px solid var(--line-soft)}
+    /* restated at this specificity: the id above outranks the plain
+       :has(:checked) rule, which would leave white text on the surface */
+    #methodBlock .sigchip:has(input:checked) .sigcap,
+    #layoutRow .laychip:has(input:checked) .sigcap{background:var(--indigo);color:#fff}
     .sigcap{padding:4px 6px 5px}
     .sigcap b{font-size:12.5px;line-height:1.2}
     .laygrid{gap:6px}

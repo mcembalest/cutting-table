@@ -130,3 +130,25 @@ Whether the 17 signatures should also be renamed/regrouped for a designer, which
 is a separate open question. And the ordering of the work: the cheapest first
 step is **photograph × plain-healed** and **half-drop**, which need no new UI
 concepts and no model calls.
+
+---
+
+## 8. Shipped, 2026-07-27
+
+The two axes are live. The tab bar is gone: material sits under the crop in the
+source rail, the repeat picker owns the right-hand column.
+
+- **Repeat** = plain (min-cut) / half-drop / brick / 16 signatures. `o` (p1) was
+  dropped — min-cut Plain supersedes it in every case.
+- **Material** = the photograph / cut-outs / a redraw. Cut-out sets and dials
+  moved here, where they belong: they decide how sprites sit *inside* the cell.
+- `arrangeTile()` builds every tile, including all 19 chip thumbnails, so a
+  preview cannot drift from the result. The generation prompt no longer evokes
+  symmetry, and the "the result will not look like this" disclaimer is gone.
+- `npm run test:ui` now checks **every material × repeat pair wraps** (12 pairs
+  plus three on the stubbed redraw), not just the diagonal.
+
+Still open from §5: cut-outs are folded as a composed *sheet*, so a motif
+straddling the fundamental domain is sliced. And the redraw path has only been
+verified against a stubbed response — it has not yet been run against real
+gpt-image-2 output.

@@ -47,6 +47,91 @@
           <button type="button" id="resetCrop" class="ghost">Reset</button>
         </div>
       </div>
+
+      <!-- AXIS 1 — MATERIAL: what the ink is made of. It lives beside the source
+           because that is what it is about, and it leaves the whole right-hand
+           column to the repeat picker. -->
+      <div class="block" id="materialBlock" hidden>
+        <p class="label" id="materialHead">Made from</p>
+        <div class="laygrid matgrid" id="materialRow">
+          <label class="laychip" title="Your crop exactly as photographed">
+            <input type="radio" name="material" value="photo" checked hidden>
+            <canvas width="128" height="128"></canvas><span class="sigcap"><b>The photo</b></span></label>
+          <label class="laychip" title="Shapes lifted off the cloth onto a flat ground">
+            <input type="radio" name="material" value="cutouts" hidden>
+            <canvas width="128" height="128"></canvas><span class="sigcap"><b>Cut-outs</b></span></label>
+          <label class="laychip" title="The fabric redrawn flat and clean by the model">
+            <input type="radio" name="material" value="redraw" hidden>
+            <canvas width="128" height="128"></canvas><span class="sigcap"><b>Redrawn</b></span></label>
+        </div>
+
+        <!-- redraw settings -->
+        <div id="redrawSettings" hidden>
+          <div class="field">
+            <label for="strength">amount</label>
+            <input type="range" id="strength" min="0" max="100" value="30">
+            <output id="strengthVal">subtle</output>
+          </div>
+          <button type="button" class="solid genbtn" id="genBtn">Redraw this fabric</button>
+          <p class="genstatus" id="genStatus">Takes about 30–60 seconds. Make a few and pick your favourite.</p>
+          <div class="genresults" id="genResults" hidden aria-label="Redraws — pick one"></div>
+        </div>
+
+        <!-- cut-out settings: how the shapes are lifted and laid out. This is
+             material, not repeat — the repeat picker then acts on the result. -->
+        <div id="cutoutSettings" hidden>
+          <div class="field">
+            <label for="keyTol">lift</label>
+            <input type="range" id="keyTol" min="12" max="90" value="42">
+            <output id="keyTolVal">42</output>
+          </div>
+          <div class="motifstrip" id="motifStrip"></div>
+          <div class="field">
+            <label for="ground">ground</label>
+            <input type="color" id="ground" value="#f2ede4">
+            <button type="button" id="groundReset" class="ghost tiny">from photo</button>
+          </div>
+          <div class="labelrow">
+            <p class="label sub">Set</p>
+            <button type="button" id="reroll" class="ghost tiny" disabled
+                    title="Re-roll the loose variation">Shuffle</button>
+          </div>
+          <div class="laygrid setgrid" id="slayoutRow">
+            <label class="laychip" title="Straight rows and columns"><input type="radio" name="slayout" value="grid" checked hidden>
+              <canvas width="120" height="120"></canvas><span class="sigcap"><b>Straight</b></span></label>
+            <label class="laychip" title="Half-drop: every other column drops half a step"><input type="radio" name="slayout" value="drop" hidden>
+              <canvas width="120" height="120"></canvas><span class="sigcap"><b>Drop</b></span></label>
+            <label class="laychip" title="Half-brick: every other row shifts half a step"><input type="radio" name="slayout" value="brick" hidden>
+              <canvas width="120" height="120"></canvas><span class="sigcap"><b>Brick</b></span></label>
+            <label class="laychip" title="Diamond set: the grid plus its centres"><input type="radio" name="slayout" value="diamond" hidden>
+              <canvas width="120" height="120"></canvas><span class="sigcap"><b>Diamond</b></span></label>
+            <label class="laychip" title="Columns, one motif each"><input type="radio" name="slayout" value="stripe" hidden>
+              <canvas width="120" height="120"></canvas><span class="sigcap"><b>Stripe</b></span></label>
+          </div>
+          <div class="dials">
+            <div class="field">
+              <label for="acrossS">across</label>
+              <input type="range" id="acrossS" min="2" max="8" value="4">
+              <output id="acrossSVal">4</output>
+            </div>
+            <div class="field">
+              <label for="sizeS">size</label>
+              <input type="range" id="sizeS" min="30" max="160" value="90">
+              <output id="sizeSVal">90%</output>
+            </div>
+            <div class="field">
+              <label for="turnS">turn</label>
+              <input type="range" id="turnS" min="0" max="90" value="0">
+              <output id="turnSVal">upright</output>
+            </div>
+            <div class="field">
+              <label for="looseS">loose</label>
+              <input type="range" id="looseS" min="0" max="100" value="0">
+              <output id="looseSVal">exact</output>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- THE BOLT: live result stays in view while the source frame moves -->
@@ -110,104 +195,13 @@
       </div>
     </section>
 
-    <!-- METHOD + OUTPUT: one method panel at a time -->
-    <aside class="control-pane" id="controlPane" aria-label="Pattern and output controls" hidden>
-      <div class="block mode-switch" id="modeTabs" hidden>
-        <p class="label">Method</p>
-        <div class="mode-tabs" role="tablist" aria-label="Pattern method">
-          <button type="button" class="mode-tab active" data-control-view="generate" role="tab" aria-selected="true">Generate</button>
-          <button type="button" class="mode-tab" data-control-view="symmetry" role="tab" aria-selected="false">Symmetry</button>
-          <button type="button" class="mode-tab" data-control-view="scatter" role="tab" aria-selected="false">Motifs</button>
-        </div>
-      </div>
-
-      <div class="control-stage">
-      <div class="block" id="genBlock" hidden>
-        <p class="label">Generate a clean print</p>
-        <!-- each layout shows an instant preview of its rhythm, built from the
-             crop, so the structure can be judged before spending a generation -->
-        <div class="laygrid" id="layoutRow">
-          <label class="laychip"><input type="radio" name="layout" value="allover" checked hidden>
-            <canvas width="128" height="128"></canvas><span class="sigcap"><b>All-over</b></span></label>
-          <label class="laychip"><input type="radio" name="layout" value="damask" hidden>
-            <canvas width="128" height="128"></canvas><span class="sigcap"><b>Damask</b></span></label>
-          <label class="laychip"><input type="radio" name="layout" value="hexagon" hidden>
-            <canvas width="128" height="128"></canvas><span class="sigcap"><b>Hexagon</b></span></label>
-          <label class="laychip"><input type="radio" name="layout" value="triangle" hidden>
-            <canvas width="128" height="128"></canvas><span class="sigcap"><b>Triangle</b></span></label>
-        </div>
-        <div class="field" id="strengthField" hidden>
-          <label for="strength">amount</label>
-          <input type="range" id="strength" min="0" max="100" value="30">
-          <output id="strengthVal">subtle</output>
-        </div>
-        <button type="button" class="solid genbtn" id="genBtn">Generate clean pattern</button>
-        <p class="genstatus" id="genStatus">Takes about 30–60 seconds. Generate a few and pick your favourite.</p>
-        <div class="genresults" id="genResults" hidden aria-label="Generated patterns — pick one"></div>
-      </div>
-
-      <div class="block" id="methodBlock" hidden>
-        <p class="label">Symmetry rhythm</p>
+    <!-- REPEAT + OUTPUT -->
+    <aside class="control-pane" id="controlPane" aria-label="Repeat and output controls" hidden>
+      <!-- AXIS 2 — REPEAT: how the material is laid down. Every option here is
+           seamless by construction, and every one works on every material. -->
+      <div class="block" id="methodBlock">
+        <p class="label">Repeat</p>
         <div class="sigrid" id="sigrid"></div>
-      </div>
-
-      <div class="block" id="scatterBlock" hidden>
-        <input type="radio" name="method" value="scatter" id="scatterMethod" hidden>
-        <p class="label" id="motifLabel">Motifs</p>
-        <div class="field">
-          <label for="keyTol">lift</label>
-          <input type="range" id="keyTol" min="12" max="90" value="42">
-          <output id="keyTolVal">42</output>
-        </div>
-        <div class="motifstrip" id="motifStrip"></div>
-        <div class="field">
-          <label for="ground">ground</label>
-          <input type="color" id="ground" value="#f2ede4">
-          <button type="button" id="groundReset" class="ghost tiny">from photo</button>
-        </div>
-
-        <!-- placement is a lattice she chooses, not a dice roll; `loose` is the
-             one dial from an exact set to a tossed one -->
-        <div class="labelrow">
-          <p class="label sub">Set</p>
-          <button type="button" id="reroll" class="ghost tiny" disabled
-                  title="Re-roll the loose variation">Shuffle</button>
-        </div>
-        <div class="laygrid setgrid" id="slayoutRow">
-          <label class="laychip" title="Straight rows and columns"><input type="radio" name="slayout" value="grid" checked hidden>
-            <canvas width="120" height="120"></canvas><span class="sigcap"><b>Straight</b></span></label>
-          <label class="laychip" title="Half-drop: every other column drops half a step"><input type="radio" name="slayout" value="drop" hidden>
-            <canvas width="120" height="120"></canvas><span class="sigcap"><b>Drop</b></span></label>
-          <label class="laychip" title="Half-brick: every other row shifts half a step"><input type="radio" name="slayout" value="brick" hidden>
-            <canvas width="120" height="120"></canvas><span class="sigcap"><b>Brick</b></span></label>
-          <label class="laychip" title="Diamond set: the grid plus its centres"><input type="radio" name="slayout" value="diamond" hidden>
-            <canvas width="120" height="120"></canvas><span class="sigcap"><b>Diamond</b></span></label>
-          <label class="laychip" title="Columns, one motif each"><input type="radio" name="slayout" value="stripe" hidden>
-            <canvas width="120" height="120"></canvas><span class="sigcap"><b>Stripe</b></span></label>
-        </div>
-        <div class="dials">
-          <div class="field">
-            <label for="acrossS">across</label>
-            <input type="range" id="acrossS" min="2" max="8" value="4">
-            <output id="acrossSVal">4</output>
-          </div>
-          <div class="field">
-            <label for="sizeS">size</label>
-            <input type="range" id="sizeS" min="30" max="160" value="90">
-            <output id="sizeSVal">90%</output>
-          </div>
-          <div class="field">
-            <label for="turnS">turn</label>
-            <input type="range" id="turnS" min="0" max="90" value="0">
-            <output id="turnSVal">upright</output>
-          </div>
-          <div class="field">
-            <label for="looseS">loose</label>
-            <input type="range" id="looseS" min="0" max="100" value="0">
-            <output id="looseSVal">exact</output>
-          </div>
-        </div>
-      </div>
       </div>
 
       <div class="block" id="sizeBlock" hidden>

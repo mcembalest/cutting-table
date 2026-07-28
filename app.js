@@ -13,28 +13,44 @@
   const rulerTop=$('rulerTop'),rulerLeft=$('rulerLeft');
   const bolt=$('bolt'),welcome=$('welcome'),welcomeBtn=$('welcomeBtn'),
         frame=$('frame'),boltbar=$('boltbar'),stages=$('stages');
-  const resultName=$('resultName'),resultNote=$('resultNote'),
-        controlPane=$('controlPane'),modeTabs=$('modeTabs');
-  // One plain sentence for whatever the centre is currently showing. The
-  // preview note is the load-bearing one: the layout preview is a stand-in for
-  // the RHYTHM, and without saying so it reads as "this is what I will get".
-  const RESULT_NOTE={
-    gen:'Redrawn clean and flat, then made to repeat seamlessly. Save it below.',
-    preview:'The rhythm only, built from your crop. Generating redraws your fabric on it — the result will not look like this.',
-    scatter:'Shapes lifted off your cloth, set on a fresh ground. Repeats seamlessly.',
-    sym:'Your crop folded into one tile that repeats seamlessly, keeping the fabric\'s own texture.',
-  };
-  const modeButtons=[...document.querySelectorAll('[data-control-view]')];
+  const resultName=$('resultName'),resultNote=$('resultNote'),controlPane=$('controlPane');
   const TILE=512;                      // master working resolution
   let img=null;
   let disp={w:0,h:0,scale:1};
   let crop={cx:0,cy:0,side:0};
-  const genBtn=$('genBtn'),genStatus=$('genStatus'),genBlock=$('genBlock');
-  const strengthField=$('strengthField'),strengthIn=$('strength'),strengthVal=$('strengthVal'),genResults=$('genResults');
-  const GEN_HINT='Takes about 30–60 seconds. Generate a few and pick your favourite.';
-  let genTile=null,useGen=false,generating=false;   // AI-generated seamless tile
-  let genList=[],genSel=-1;                          // recent results, for pick-from-a-few
-  let controlView='generate',lastSym='o';            // only one method panel is visible
+  const genBtn=$('genBtn'),genStatus=$('genStatus'),materialBlock=$('materialBlock');
+  const strengthIn=$('strength'),strengthVal=$('strengthVal'),genResults=$('genResults');
+  const GEN_HINT='Takes about 30–60 seconds. Make a few and pick your favourite.';
+  let genTile=null,generating=false;                 // the model's redraw, made seamless
+  let genList=[],genSel=-1;                          // recent redraws, for pick-from-a-few
+
+  // ---------- the two axes ----------
+  // Everything the app makes is one choice of MATERIAL (what the ink is) and one
+  // choice of REPEAT (how it is laid down). They used to be welded together into
+  // three modes — Generate, Symmetry, Motifs — which made ten of the fifteen
+  // combinations unreachable. See design/04-one-toolkit.md.
+  const material=()=>document.querySelector('input[name=material]:checked').value;
+  const repeatOf=()=>document.querySelector('input[name=method]:checked').value;
+  // Three lattice repeats that impose no mirror and no turn — plus the 17
+  // signatures. A lattice repeat is not seamless by construction the way a fold
+  // is, so `plain` carries the min-cut that makes it so.
+  const LATTICE=[
+    {key:'plain',label:'Plain',     hint:'Straight repeat, the join cut along a seam that follows the pattern'},
+    {key:'drop', label:'Half-drop', hint:'Every other column drops half a step — the commonest repeat in textiles'},
+    {key:'brick',label:'Brick',     hint:'Every other row shifts half a step'},
+  ];
+  const isLattice=k=>LATTICE.some(l=>l.key===k);
+  const MAT_NOTE={
+    photo:'Your photograph, as it is.',
+    cutouts:'Shapes lifted off your cloth, set on a fresh ground.',
+    redraw:'Your fabric redrawn flat and clean by the model.',
+  };
+  const ARR_NOTE={
+    plain:'Repeated straight — the join is cut along a seam that follows the pattern.',
+    drop:'Every other column drops half a step.',
+    brick:'Every other row shifts half a step.',
+    fold:'Folded into one tile that repeats seamlessly.',
+  };
 
 
   // ---------- file ----------
@@ -67,11 +83,12 @@
 
   // ---------- crop ----------
   function setupCrop(){
-    // fresh image → drop any previous AI result
-    useGen=false;genTile=null;genList=[];genSel=-1;genBlock.classList.remove('active');
+    // fresh image → drop any previous redraw, and fall back to the photograph
+    genTile=null;genList=[];genSel=-1;
     genResults.hidden=true;genResults.innerHTML='';
-    genBtn.textContent='Generate clean pattern';genStatus.className='genstatus';
+    genBtn.textContent='Redraw this fabric';genStatus.className='genstatus';
     genStatus.textContent=GEN_HINT;
+    document.querySelector('input[name=material][value=photo]').checked=true;
     const maxW=298;
     disp.scale=Math.min(1,maxW/img.width);
     disp.w=Math.round(img.width*disp.scale);
@@ -80,9 +97,9 @@
     srcDisp.getContext('2d').drawImage(img,0,0,disp.w,disp.h);
     cropCanvas.width=disp.w;cropCanvas.height=disp.h;
     resetCropBox();
-    ['cropWrap','controlPane','modeTabs','sizeBlock'].forEach(id=>$(id).hidden=false);
+    ['cropWrap','controlPane','materialBlock','sizeBlock'].forEach(id=>$(id).hidden=false);
     $('imgBlock').hidden=true;      // its job is done; the crop takes the room
-    setControlView(controlView,false);
+    syncMaterial();
     render();
   }
   function resetCropBox(){
@@ -114,7 +131,7 @@
   // Show the fundamental domain — the part of the crop the symmetry actually
   // uses; the rest of the cell is generated from it by mirrors/turns.
   function drawDomainOverlay(ctx,x,y,w,h){
-    if(useGen)return;                 // AI mode has no fundamental domain
+    if(isLattice(repeatOf()))return;  // a lattice repeat has no fundamental domain
     const sig=curSig();
     if(!sig||sig.sig==='o')return;
     const [bx0,by0,bx1,by1]=sig.box;
@@ -183,90 +200,64 @@
   // from the current crop.
   function buildSigGrid(){
     const grid=$('sigrid');
-    for(const s of SIGNATURES){
+    const chip=(value,label,title,checked)=>{
       const l=document.createElement('label');l.className='sigchip';
-      l.title=`${s.sig} · ${s.iuc}`;   // the mathematics, for whoever hovers
-      l.innerHTML=`<input type="radio" name="method" value="${s.sig}"${s.sig==='o'?' checked':''} hidden>
+      l.title=title;
+      l.innerHTML=`<input type="radio" name="method" value="${value}"${checked?' checked':''} hidden>
         <canvas width="128" height="64"></canvas>
-        <span class="sigcap"><b>${s.label}</b></span>`;
+        <span class="sigcap"><b>${label}</b></span>`;
       grid.appendChild(l);
-      sigThumbs[s.sig]=l.querySelector('canvas');
-    }
+      sigThumbs[value]=l.querySelector('canvas');
+    };
+    // the lattice repeats lead: they are the plainest thing the app can do, and
+    // "less kaleidoscope" is the standing note from the brief
+    for(const l of LATTICE)chip(l.key,l.label,l.hint,l.key==='plain');
+    // `o` (p1) is left out on purpose: it is the identity fold, so on a photo it
+    // relies on the ramp conditioning cross-fading the two edges together, and on
+    // an already-wrapping material it only softens what was exact. Both cases are
+    // strictly better served by the min-cut "Plain" above it.
+    for(const s of SIGNATURES){if(s.sig==='o')continue;chip(s.sig,s.label,`${s.sig} · ${s.iuc}`,false);}
   }
   const sigThumbs={};
   buildSigGrid();
-  // the four Generate layouts preview through their stand-in signatures
-  const layoutThumbs={};
-  document.querySelectorAll('#layoutRow input[name=layout]').forEach(inp=>{
-    layoutThumbs[inp.value]=inp.parentElement.querySelector('canvas');
+  const materialThumbs={};
+  document.querySelectorAll('#materialRow input[name=material]').forEach(inp=>{
+    materialThumbs[inp.value]=inp.parentElement.querySelector('canvas');
   });
   [cmIn,dpiIn].forEach(el=>el.addEventListener('input',render));
   document.querySelectorAll('input[name=method]').forEach(el=>el.addEventListener('change',()=>{
-    if(el.value!=='scatter'){lastSym=el.value;setControlView('symmetry',false);}
-    else setControlView('scatter',false);
-    useGen=false;genBlock.classList.remove('active');highlightResults();clampCrop();render();
+    clampCrop();render();
+  }));
+  document.querySelectorAll('input[name=material]').forEach(el=>el.addEventListener('change',()=>{
+    syncMaterial();clampCrop();render();
   }));
   genBtn.addEventListener('click',generate);
-  // Layout = symmetry EVOKED in the prompt (never pixel-forced). All-over has no
-  // structure to dial, so the strength slider only shows for the others.
-  const layoutOf=()=>document.querySelector('input[name=layout]:checked').value;
+  // Only the material panel that has settings is shown. The photograph has none —
+  // it is the source, unmodified.
+  function syncMaterial(){
+    const m=material();
+    $('redrawSettings').hidden=m!=='redraw';
+    $('cutoutSettings').hidden=m!=='cutouts';
+    if(m!=='cutouts')$('materialHead').textContent='Made from';
+    else buildMotifStrip();
+  }
   const strengthWord=v=>v<=33?'subtle':v>=67?'strong':'medium';
-  // Instant signal before a 30–60s generation: each layout previews as the
-  // orbifold signature closest to the rhythm the prompt asks for. It is a
-  // stand-in for the rhythm, NOT what the model returns (the model draws by
-  // hand and never folds pixels) — but it answers "is this the structure I
-  // want?" in milliseconds, from her own crop.
-  const LAYOUT_SIG={allover:'o',damask:'**',hexagon:'632',triangle:'333'};
-  const LAYOUT_NAME={allover:'All-over',damask:'Damask',hexagon:'Hexagon rosette',triangle:'Triangle'};
-  const genSig=()=>LAYOUT_SIG[layoutOf()]||'o';
-  const previewing=()=>controlView==='generate'&&!useGen;
-  function syncLayout(){strengthField.hidden=layoutOf()==='allover';}
-  document.querySelectorAll('input[name=layout]').forEach(el=>el.addEventListener('change',()=>{
-    syncLayout();clampCrop();render();
-  }));
   strengthIn.addEventListener('input',()=>{strengthVal.textContent=strengthWord(+strengthIn.value);});
-  syncLayout();
   repsIn.addEventListener('input',()=>{repsVal.textContent=`${repsIn.value} × ${repsIn.value}`;drawHero();buildRulers();});
   seamsIn.addEventListener('change',drawHero);
   $('dlTilePng').addEventListener('click',()=>save('tile','image/png','png'));
   $('dlTileJpg').addEventListener('click',()=>save('tile','image/jpeg','jpg'));
   $('dlRepPng').addEventListener('click',()=>save('repeat','image/png','png'));
   $('dlRepJpg').addEventListener('click',()=>save('repeat','image/jpeg','jpg'));
-  const method=()=>document.querySelector('input[name=method]:checked').value;
   const sigOf=v=>SIGNATURES.find(s=>s.sig===v)||null;
-  // What the centre is actually showing: the picked method, or — while the
-  // Generate panel is open with no result chosen — the layout's preview rhythm.
-  const effSig=()=>previewing()?genSig():method();
-  const isScatter=()=>effSig()==='scatter';
-  const curSig=()=>sigOf(effSig());
-  const aspect=()=>{if(useGen)return 1;const s=curSig();return s?s.aspect:1;};
-  function setControlView(view,activate=true){
-    controlView=view;
-    modeButtons.forEach(btn=>{
-      const on=btn.dataset.controlView===view;
-      btn.classList.toggle('active',on);btn.setAttribute('aria-selected',on?'true':'false');
-    });
-    if(img){
-      genBlock.hidden=view!=='generate';
-      $('methodBlock').hidden=view!=='symmetry';
-      $('scatterBlock').hidden=view!=='scatter';
-      ensureThumbs(true);          // the chips just changed size or appeared
-    }
-    if(!activate||!img)return;
-    if(view==='symmetry'){
-      const pick=document.querySelector(`input[name=method][value="${lastSym}"]`);
-      if(pick)pick.checked=true;
-      useGen=false;genBlock.classList.remove('active');highlightResults();clampCrop();render();
-    }else if(view==='scatter'){
-      $('scatterMethod').checked=true;
-      useGen=false;genBlock.classList.remove('active');highlightResults();clampCrop();render();
-    }else if(genTile&&genSel>=0){
-      selectResult(genSel);
-    }else{
-      clampCrop();render();      // the layout preview may want a √3-tall cell
-    }
-  }
-  modeButtons.forEach(btn=>btn.addEventListener('click',()=>setControlView(btn.dataset.controlView)));
+  const curSig=()=>sigOf(repeatOf());
+  // The crop box is one translational cell, so its shape follows the repeat: only
+  // the hexagonal signatures want a √3-tall cell. Lattice repeats want a square.
+  const aspect=()=>{const s=curSig();return s?s.aspect:1;};
+  const repeatLabel=()=>{
+    const l=LATTICE.find(x=>x.key===repeatOf());
+    return l?l.label:((curSig()&&curSig().label)||'Repeat');
+  };
 
   // ---------- master tile builders ----------
   // Sample the crop box (one translational cell) into a W×H image.
@@ -278,14 +269,60 @@
     w.drawImage(img,sx,sy,s/disp.scale,cellH/disp.scale,0,0,W,H);
     return w.getImageData(0,0,W,H);
   }
-  const squareSource=N=>sampleCell(N,N);   // scatter + AI paths (always square)
-  // Unfold the crop through the chosen orbifold signature into one repeat tile.
-  function symTile(W){
-    const a=aspect(),H=Math.round(W*a);
-    const src=sampleCell(W,H);
-    const t=unfold(src.data,W,H,effSig(),W);
-    master.width=t.width;master.height=t.height;
-    master.getContext('2d').putImageData(new ImageData(t.data,t.width,t.height),0,0);
+  const squareSource=N=>sampleCell(N,N);   // cut-out lifting (always square)
+
+  // ---------- axis 1: the material, as a W×H sheet ----------
+  // Every material answers the same question — "give me W×H of the stuff this
+  // print is made of" — so every repeat below can consume any of them.
+  function materialCanvas(W,H){
+    const c=document.createElement('canvas');c.width=W;c.height=H;
+    const x=c.getContext('2d');x.imageSmoothingQuality='high';
+    const m=material();
+    if(m==='redraw'&&genTile){x.drawImage(genTile,0,0,W,H);return c;}
+    if(m==='cutouts'){drawCutouts(x,W,H);return c;}
+    x.putImageData(sampleCell(W,H),0,0);      // the photograph, and the fallback
+    return c;
+  }
+  // ---------- axis 2: the repeat ----------
+  // One seamless tile. `cellW` is the width of ONE cell; the lattice repeats
+  // return a tile of two cells, which is exactly what makes them periodic — and
+  // it still bakes down to ONE file for the printer.
+  function arrangeTile(key,cellW){
+    if(isLattice(key)){
+      const cell=seamlessCell(cellW);
+      return key==='plain'?cell:twoUp(cell,key==='drop'?'x':'y');
+    }
+    const s=sigOf(key)||sigOf('o');
+    const H=Math.round(cellW*s.aspect);
+    const src=materialCanvas(cellW,H).getContext('2d').getImageData(0,0,cellW,H);
+    const t=unfold(src.data,cellW,H,s.sig,cellW);
+    const c=document.createElement('canvas');c.width=t.width;c.height=t.height;
+    c.getContext('2d').putImageData(new ImageData(t.data,t.width,t.height),0,0);
+    return c;
+  }
+  // A square cell that already wraps. Folding makes its own seamlessness; the
+  // lattice repeats do not, so this is where the min-cut earns its keep.
+  function seamlessCell(N){
+    const c=document.createElement('canvas');c.width=c.height=N;
+    const x=c.getContext('2d');x.imageSmoothingQuality='high';
+    const m=material();
+    if(m==='redraw'&&genTile){x.drawImage(genTile,0,0,N,N);return c;}   // healed on arrival
+    if(m==='cutouts'){drawCutouts(x,N,N);return c;}                     // wraps toroidally
+    // the photograph: nothing about it tiles, so cut the join along a seam that
+    // follows the pattern. Sample wider than N because the cut eats the overlap.
+    x.drawImage(makeSeamless(sampleSquare(Math.round(N/0.86))),0,0,N,N);
+    return c;
+  }
+  // Half-drop / half-brick: two cells, the second rolled half a cell along the
+  // shared edge. Still seamless, because the cell it is built from is.
+  function twoUp(cell,axis){
+    const N=cell.width,c=document.createElement('canvas'),h=N/2;
+    if(axis==='x'){c.width=2*N;c.height=N;}else{c.width=N;c.height=2*N;}
+    const x=c.getContext('2d');
+    x.drawImage(cell,0,0);
+    if(axis==='x'){x.drawImage(cell,N,h);x.drawImage(cell,N,h-N);}
+    else{x.drawImage(cell,h,N);x.drawImage(cell,h-N,N);}
+    return c;
   }
 
   // ---------- AI: generate a clean faithful print, then min-cut it seamless ----------
@@ -343,8 +380,11 @@
     genStatus.textContent='Generating… about 30–60 seconds.';
     try{
       const dataUrl=sampleSquare(1024).toDataURL('image/png');
+      // The model draws flat clean ART; the rhythm is the repeat axis's job now,
+      // so no layout is evoked in the prompt. (buildPrompt still supports one —
+      // see design/04-one-toolkit.md for why we stopped using it.)
       const res=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({image:dataUrl.split(',')[1],mime:'image/png',layout:layoutOf(),strength:+strengthIn.value})});
+        body:JSON.stringify({image:dataUrl.split(',')[1],mime:'image/png',layout:'allover',strength:+strengthIn.value})});
       const j=await res.json().catch(()=>({error:'server error'}));
       if(!res.ok||j.error)throw new Error(j.error||('HTTP '+res.status));
       const im=new Image();
@@ -355,8 +395,8 @@
       if(genList.length>6)genList.shift();
       selectResult(genList.length-1);
       buildResults();
-      genBtn.textContent='Generate another';
-      genStatus.className='genstatus';genStatus.textContent='Pick your favourite below, then set size and save. Choose a symmetry to switch back.';
+      genBtn.textContent='Redraw again';
+      genStatus.className='genstatus';genStatus.textContent='Pick your favourite, then choose a repeat on the right.';
     }catch(e){
       genStatus.className='genstatus err';
       genStatus.textContent='Could not generate: '+(e.message||e)+'. (Needs the online app — run the server or the deployed site.)';
@@ -365,9 +405,9 @@
   // pick-from-a-few: a strip of recent results; clicking one makes it the tile.
   function selectResult(i){
     if(i<0||i>=genList.length)return;
-    genSel=i;genTile=genList[i];useGen=true;genBlock.classList.add('active');
-    setControlView('generate',false);
-    highlightResults();render();
+    genSel=i;genTile=genList[i];
+    document.querySelector('input[name=material][value=redraw]').checked=true;
+    syncMaterial();highlightResults();clampCrop();render();
   }
   function buildResults(){
     genResults.hidden=!genList.length;
@@ -383,14 +423,15 @@
     highlightResults();
   }
   function highlightResults(){
-    [...genResults.children].forEach((b,i)=>b.classList.toggle('sel',i===genSel&&useGen));
+    [...genResults.children].forEach((b,i)=>b.classList.toggle('sel',i===genSel));
   }
   // Live signature thumbnails from the current crop (debounced; the sampling is
   // tiny so all eight render in a few ms).
   let thumbKey='',thumbTimer=null;
   // the chips are drawn at their box size, so the view and the window are part
   // of what makes a thumbnail stale, not just the crop
-  const thumbKeyNow=()=>[crop.cx,crop.cy,crop.side,aspect(),controlView,innerWidth,innerHeight].join('|');
+  const thumbKeyNow=()=>[crop.cx,crop.cy,crop.side,aspect(),material(),genSel,
+                         motifs.length,innerWidth,innerHeight].join('|');
   function ensureThumbs(now){
     if(!img)return;
     const key=thumbKeyNow();
@@ -405,15 +446,41 @@
   function drawThumbs(){
     if(!img)return;
     const savedW=work.width,savedH=work.height;
-    for(const s of SIGNATURES){
-      const cv=sigThumbs[s.sig];if(!cv||!cv.offsetParent)continue;   // skip the hidden panel
-      thumbInto(cv,s.sig,s.aspect);
+    // every repeat chip is drawn from the CURRENT material, so switching material
+    // re-answers "what would each repeat do with this?" for all twenty at once
+    for(const key in sigThumbs){
+      const cv=sigThumbs[key];if(!cv||!cv.offsetParent)continue;
+      thumbInto(cv,key);
     }
-    for(const k in LAYOUT_SIG){
-      const cv=layoutThumbs[k];if(!cv||!cv.offsetParent)continue;
-      thumbInto(cv,sigOf(LAYOUT_SIG[k]).sig,sigOf(LAYOUT_SIG[k]).aspect);
+    for(const k in materialThumbs){
+      const cv=materialThumbs[k];if(!cv||!cv.offsetParent)continue;
+      materialThumbInto(cv,k);
     }
     work.width=savedW;work.height=savedH;
+  }
+  // The three material chips show the stuff itself, not a repeat of it.
+  function materialThumbInto(cv,which){
+    const box=cv.getBoundingClientRect();
+    if(box.width<8||box.height<8)return;
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    const BW=Math.round(box.width*dpr),BH=Math.round(box.height*dpr);
+    if(cv.width!==BW||cv.height!==BH){cv.width=BW;cv.height=BH;}
+    const ctx=cv.getContext('2d');ctx.clearRect(0,0,BW,BH);
+    ctx.imageSmoothingQuality='high';
+    const S=96;
+    if(which==='redraw'&&!genTile){       // nothing to show until she asks for one
+      ctx.fillStyle='#f1efe8';ctx.fillRect(0,0,BW,BH);
+      ctx.fillStyle='#6e685d';ctx.font=`${Math.round(BH*0.3)}px system-ui,sans-serif`;
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('—',BW/2,BH/2);
+      return;
+    }
+    const tmp=document.createElement('canvas');tmp.width=tmp.height=S;
+    const t=tmp.getContext('2d');
+    if(which==='redraw')t.drawImage(genTile,0,0,S,S);
+    else if(which==='cutouts')drawCutouts(t,S,S);
+    else t.putImageData(sampleCell(S,S),0,0);
+    const sc=Math.max(BW/S,BH/S);
+    ctx.drawImage(tmp,(BW-S*sc)/2,(BH-S*sc)/2,S*sc,S*sc);
   }
   // One thumbnail: fold the crop through `sig`, then TILE the result across the
   // chip at the chip's own shape.
@@ -425,7 +492,7 @@
   // and one horizontal seam inside every chip, so the chips differ from each
   // other the way the printed cloth will.
   const THUMB_ACROSS=2;
-  function thumbInto(cv,sig,asp){
+  function thumbInto(cv,key){
     const box=cv.getBoundingClientRect();
     if(box.width<8||box.height<8)return;
     // draw at device resolution and at the cell's true aspect: no CSS scaling,
@@ -433,13 +500,9 @@
     const dpr=Math.min(2,window.devicePixelRatio||1);
     const BW=Math.round(box.width*dpr),BH=Math.round(box.height*dpr);
     if(cv.width!==BW||cv.height!==BH){cv.width=BW;cv.height=BH;}
-    const SW=96,SH=Math.round(96*asp);
-    const src=sampleCell(SW,SH);          // stretched for other-aspect sigs; fine at thumb size
-    const t=unfold(src.data,SW,SH,sig,96);
-    const tmp=document.createElement('canvas');tmp.width=t.width;tmp.height=t.height;
-    tmp.getContext('2d').putImageData(new ImageData(t.data,t.width,t.height),0,0);
+    const tmp=arrangeTile(key,96);        // the real pipeline, at thumbnail size
     const ctx=cv.getContext('2d');
-    const w=BW/THUMB_ACROSS,h=w*(t.height/t.width);
+    const w=BW/THUMB_ACROSS,h=w*(tmp.height/tmp.width);
     ctx.clearRect(0,0,BW,BH);
     ctx.imageSmoothingQuality='high';
     for(let y=0;y<BH;y+=h)for(let x=0;x<BW;x+=w)ctx.drawImage(tmp,x,y,w,h);
@@ -461,9 +524,13 @@
   const slayout=()=>document.querySelector('input[name=slayout]:checked').value;
 
   function extractMotifs(){
-    // extract at the source's true resolution (capped for memory) so exported
-    // motifs are never upscaled more than the photo itself demands
-    const EX=Math.max(256,Math.min(2048,Math.round(crop.side/disp.scale)||512));
+    // Extract at the source's true resolution (capped for memory) so exported
+    // motifs are never upscaled more than the photo itself demands — but only
+    // when cut-outs are actually the material. Otherwise this runs on every crop
+    // nudge purely to keep a 60px chip current, so a cheap pass will do.
+    const EX=material()==='cutouts'
+      ? Math.max(256,Math.min(2048,Math.round(crop.side/disp.scale)||512))
+      : 384;
     const id=squareSource(EX),d=id.data,N=EX;
     // ground colour = modal colour of the border ring (motifs sit ON the ground)
     const hist=new Map();
@@ -541,9 +608,12 @@
   }
   function buildMotifStrip(){
     motifStrip.innerHTML='';
-    const ml=$('motifLabel');
-    if(!motifs.length){motifStrip.innerHTML='<span class="none">No shapes found — raise lift, or set ground to your background colour.</span>';if(ml)ml.textContent='Motifs';return;}
-    if(ml)ml.textContent=`Motifs · ${motifs.length}`;
+    // the count rides on the block heading — the row above the set chips reads
+    // "Set", because that is what those chips are
+    const head=$('materialHead');
+    if(head)head.textContent=material()==='cutouts'&&motifs.length
+      ?`Made from · ${motifs.length} shape${motifs.length===1?'':'s'}`:'Made from';
+    if(!motifs.length){motifStrip.innerHTML='<span class="none">No shapes found — raise lift, or set ground to your background colour.</span>';return;}
     motifs.forEach(m=>{
       const b=document.createElement('button');b.type='button';b.className='mchip';
       const t=document.createElement('canvas');
@@ -615,32 +685,33 @@
       placements.push({m,x:(x%1+1)%1,y:(y%1+1)%1,s,r:rot});
     }
   }
-  function renderScatter(N){
-    master.width=N;master.height=N;
-    const ctx=master.getContext('2d');
-    ctx.fillStyle=groundIn.value;ctx.fillRect(0,0,N,N);
+  // Paint the composed cut-out sheet into any context at any size. Placements are
+  // in unit coordinates and every instance is drawn in all nine wrapped copies,
+  // so the sheet wraps toroidally whatever W and H are — which is what lets the
+  // repeat axis then fold it, drop it or leave it plain.
+  function drawCutouts(ctx,W,H){
+    ctx.fillStyle=groundIn.value;ctx.fillRect(0,0,W,H);
     ctx.imageSmoothingQuality='high';
+    const S=Math.min(W,H);
     for(const p of placements){
-      const sc=p.s*N/Math.max(p.m.w,p.m.h),w=p.m.w*sc,h=p.m.h*sc,rr=Math.hypot(w,h)/2;
+      const sc=p.s*S/Math.max(p.m.w,p.m.h),w=p.m.w*sc,h=p.m.h*sc,rr=Math.hypot(w,h)/2;
       for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
-        const cx=(p.x+dx)*N,cy=(p.y+dy)*N;
-        if(cx+rr<0||cx-rr>N||cy+rr<0||cy-rr>N)continue;
+        const cx=(p.x+dx)*W,cy=(p.y+dy)*H;
+        if(cx+rr<0||cx-rr>W||cy+rr<0||cy-rr>H)continue;
         ctx.save();ctx.translate(cx,cy);ctx.rotate(p.r);
         ctx.drawImage(p.m.cv,-w/2,-h/2,w,h);ctx.restore();
       }
     }
   }
   // re-extract only when the crop/lift actually changed; debounced so crop drags stay smooth
-  function ensureScatter(){
-    const key=[crop.cx,crop.cy,crop.side,keyTol.value].join('|');
+  function ensureMotifs(){
+    const key=[crop.cx,crop.cy,crop.side,keyTol.value,material()==='cutouts'].join('|');
     if(key!==motifKey){
       motifKey=key;
       clearTimeout(extractTimer);
-      extractTimer=setTimeout(()=>{extractMotifs();computePlacements();render();},180);
-      if(!motifs.length)return;           // first pass: wait for the extract
+      extractTimer=setTimeout(()=>{extractMotifs();computePlacements();thumbKey='';render();},180);
     }
-    if(!placements.length)computePlacements();
-    renderScatter(TILE);
+    if(!placements.length&&motifs.length)computePlacements();
   }
   keyTol.addEventListener('input',()=>{keyTolVal.textContent=keyTol.value;render();});
   const restage=()=>{computePlacements();render();};
@@ -672,19 +743,22 @@
     welcome.hidden=true;
     frame.hidden=boltbar.hidden=stages.hidden=false;
     drawCrop();
-    $('scatterBlock').hidden=controlView!=='scatter'||useGen||method()!=='scatter';
-    if(useGen&&genTile){
-      master.width=genTile.width;master.height=genTile.height;
-      master.getContext('2d').drawImage(genTile,0,0);
-    }else if(isScatter())ensureScatter();
-    else symTile(TILE);
-    if(useGen){resultName.textContent='Generated clean pattern';resultNote.textContent=RESULT_NOTE.gen;}
-    else if(previewing()){resultName.textContent=LAYOUT_NAME[layoutOf()]+' rhythm';resultNote.textContent=RESULT_NOTE.preview;}
-    else if(isScatter()){resultName.textContent='Motif set';resultNote.textContent=RESULT_NOTE.scatter;}
-    else{resultName.textContent=(curSig()&&curSig().label)||'Pattern preview';resultNote.textContent=RESULT_NOTE.sym;}
+    ensureMotifs();          // also keeps the cut-outs chip honest before it is picked
+    const tile=arrangeTile(repeatOf(),TILE);
+    master.width=tile.width;master.height=tile.height;
+    master.getContext('2d').drawImage(tile,0,0);
+    resultName.textContent=repeatLabel();
+    resultNote.textContent=noteFor();
     ensureThumbs();
     drawHero();drawStages();buildRulers();updateExport();
     ['dlTilePng','dlTileJpg','dlRepPng','dlRepJpg'].forEach(id=>$(id).disabled=false);
+  }
+  // One sentence naming both axes, because that is now what the result IS.
+  function noteFor(){
+    const m=material();
+    if(m==='redraw'&&!genTile)
+      return 'Press “Redraw this fabric” on the left. Until then this is your photograph.';
+    return MAT_NOTE[m]+' '+(ARR_NOTE[repeatOf()]||ARR_NOTE.fold);
   }
   function drawHero(){
     const R=+repsIn.value,a=master.height/master.width||1;
@@ -709,7 +783,7 @@
   const pieceTmp=document.createElement('canvas');
   const fitBox=(cw,ch,w,h)=>{const s=Math.min(cw/w,ch/h);const dw=w*s,dh=h*s;return{dw,dh,ox:(cw-dw)/2,oy:(ch-dh)/2};};
   function drawStages(){
-    const showPiece=!!img&&!isScatter()&&!useGen;
+    const showPiece=!!img&&!isLattice(repeatOf());
     stagePieceFig.classList.toggle('hidden',!showPiece);
     stageArrow1.classList.toggle('hidden',!showPiece);
     if(showPiece)drawPiece(stagePiece);
@@ -727,7 +801,9 @@
     const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
     const sig=curSig();if(!sig)return;
     const W=180,H=Math.round(W*sig.aspect);
-    const src=sampleCell(W,H);
+    // from the MATERIAL, not the photo — the piece must be the piece of whatever
+    // is actually being folded
+    const src=materialCanvas(W,H).getContext('2d').getImageData(0,0,W,H);
     const {D,dw,dh}=prepDomain(src.data,W,H,sig);
     const u=new Uint8ClampedArray(D.length);for(let i=0;i<D.length;i++)u[i]=D[i];
     pieceTmp.width=dw;pieceTmp.height=dh;
@@ -749,8 +825,11 @@
   }
   function targetPx(){const cm=parseFloat(cmIn.value)||1,dpi=parseFloat(dpiIn.value)||300;return Math.round(cm/2.54*dpi);}
   function updateExport(){
-    const px=targetPx(),a=useGen?1:aspect(),py=Math.round(px*a);
-    const sp=useGen?(genTile?genTile.width:0):(img?Math.round(crop.side/disp.scale):0);   // pixels available for this tile
+    // the exported tile's own shape — a half-drop tile is two cells wide, so this
+    // is not the crop's aspect
+    const px=targetPx(),a=master.height/master.width||1,py=Math.round(px*a);
+    const sp=material()==='redraw'&&genTile?genTile.width
+            :(img?Math.round(crop.side/disp.scale):0);   // pixels available for this tile
     const size=a===1?`${cmIn.value}cm`:`${cmIn.value} × ${(cmIn.value*a).toFixed(1)}cm`;
     exportLine.textContent=`${px} × ${py} px  ·  ${size} @ ${dpiIn.value}dpi`;
     // the warning is its own line: glued to the spec it read as more numbers,
@@ -764,8 +843,12 @@
   // unit). Restores the live view afterward.
   function buildExport(scope){
     const px=targetPx();
-    if(useGen&&genTile){master.width=px;master.height=px;const c=master.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(genTile,0,0,px,px);}
-    else if(isScatter())renderScatter(px);else symTile(px);
+    // px is the width of the whole exported tile; a half-drop tile is two cells
+    // across, so its cell is half that
+    const cellW=repeatOf()==='drop'?Math.round(px/2):px;
+    const tile=arrangeTile(repeatOf(),cellW);
+    master.width=tile.width;master.height=tile.height;
+    master.getContext('2d').drawImage(tile,0,0);
     const R=scope==='repeat'?+repsIn.value:1;
     const c=document.createElement('canvas');
     c.width=master.width*R;c.height=master.height*R;

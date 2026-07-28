@@ -68,19 +68,22 @@ const MEASURE = () => {
   return out;
 };
 
-// every panel, at a roomy and a cramped height — the compact overrides that
-// kick in on short screens are exactly where small type hides
+// every material panel, at a roomy and a cramped height — the compact overrides
+// that kick in on short screens are exactly where small type hides
+const setMaterial = async v => {
+  await page.click(`label:has(input[name=material][value="${v}"])`);
+};
 const rows = [];
 for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 780 }]) {
   await page.setViewportSize(vp);
-  for (const view of ['generate', 'symmetry', 'scatter']) {
-    await page.click(`[data-control-view="${view}"]`);
-    await page.waitForTimeout(view === 'scatter' ? 1300 : 350);
+  for (const view of ['photo', 'redraw', 'cutouts']) {
+    await setMaterial(view);
+    await page.waitForTimeout(view === 'cutouts' ? 1300 : 350);
     for (const r of await page.evaluate(MEASURE)) rows.push({ ...r, view, vp: `${vp.width}×${vp.height}` });
   }
 }
 await page.setViewportSize({ width: 1440, height: 900 });
-await page.click('[data-control-view="generate"]');
+await setMaterial('photo');
 await page.waitForTimeout(300);
 const bad = rows.filter(r => r.failsContrast || r.tooSmall);
 const seen = new Set();

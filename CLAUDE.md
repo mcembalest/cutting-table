@@ -3,14 +3,29 @@
 For the user's wife (Sanjana), a fashion designer; the user (Max) is the
 mathematician. The UI must stay a **plain tool**: no math notation visible
 (orbifold signatures live only in hover tooltips), no playful copy. Workflow: drop
-photo → drag crop → **Generate a clean seamless print (AI)** OR pick a repeat by
+photo → drag crop → choose what it is **made from** → pick a **repeat** by
 thumbnail → Save PNG/JPEG at cm + DPI → print.
 
-Primary path is now AI generation: the model redraws the fabric flat/clean/faithful
-(no drape, shadow, or garment), then a client-side min-cut makes the tile exactly
-seamless — so nothing photographic is ever forced to tile (that corrupts). The 17
-orbifold symmetry groups remain as a secondary "controller". See the design brief
-and proofs in `design/` (00-direction.md is the entry point).
+**The app is TWO AXES, not three modes.** Everything it makes is one choice of
+**material** (what the ink is: the photograph / cut-outs / a model redraw) and one
+choice of **repeat** (how it is laid down: plain, half-drop, brick, or one of the
+16 orbifold signatures). They were once welded into three tabs — Generate,
+Symmetry, Motifs — which made ten of fifteen combinations unreachable, including
+half-drop of a photograph, the commonest repeat in textiles. Read
+`design/04-one-toolkit.md` before changing this; `00-direction.md` is still the
+entry point for the taste behind it.
+
+Consequences that are easy to undo by accident:
+- Every repeat must work on every material. `materialCanvas(W,H)` is the only way
+  a repeat gets pixels, and `arrangeTile(key,cellW)` is the only way a tile gets
+  made — including the 19 chip thumbnails, which run the real pipeline so the
+  preview cannot drift from the result.
+- **Nothing is generated with symmetry in the prompt any more.** The model draws
+  flat clean art; rhythm is the repeat axis's job. That is what removed the old
+  "the result will not look like this" disclaimer — the preview is now true.
+  `buildPrompt` still accepts a layout, unused, so it is one line to restore.
+- `o` (p1) is deliberately absent from the picker: min-cut "Plain" supersedes it
+  in every case (see the comment in `buildSigGrid`).
 
 Setup chrome gets out of the way once it has done its job: the drop box
 (`#imgBlock`) hides the moment a photo loads and hands its whole block to the
@@ -18,11 +33,11 @@ crop, with "Change photo" in the crop header and a window-level drop handler
 (guarded by `defaultPrevented`) taking over. The crop canvas is focusable and
 takes arrow-key nudges — dragging cannot land a repeat on a motif exactly.
 
-The desktop UI is a persistent three-part workspace: source/crop on the left,
-the live repeated result in the centre, and one contextual method panel on the
-right. The source must remain visible and draggable beside the result so
-procedural modes update in place; do not turn crop into a separate setup step or
-return to one long scrolling control rail.
+The desktop UI is a persistent three-part workspace: source/crop **and material**
+on the left, the live repeated result in the centre, the repeat picker on the
+right. The source must remain visible and draggable beside the result so the
+result updates in place; do not turn crop into a separate setup step, do not put
+the two axes into tabs again, and do not return to one long scrolling rail.
 
 ## Layout — every file exists exactly once, read only what you need
 - `index.html` — markup only; loads the three files below as classic scripts
@@ -31,25 +46,25 @@ return to one long scrolling control rail.
   signatures; per-pixel fold into the fundamental domain + exact edge
   conditioning. Pure functions on RGBA arrays, no DOM. Heavy math comments are
   load-bearing derivations — keep them.
-- `app.js` — UI: crop box + domain overlay, signature picker/thumbnails, AI
-  generate (Layout chips + amount dial → POST /generate → client min-cut →
-  seamless tile → results strip to pick from), preview, export.
-  Two things there are deliberate: each Generate layout previews INSTANTLY
-  through a stand-in orbifold signature (`LAYOUT_SIG`: allover→o, damask→**,
-  hexagon→632, triangle→333) so the rhythm can be judged before a 30–60s
-  generation — it is a stand-in, not a prediction of the model's output; and
-  Motifs (formerly Scatter) places every instance on a chosen lattice
-  (`latticeCells`: straight / half-drop / brick / diamond / stripe), hands
-  motifs out in order, and offers ONE `loose` dial from an exact set to a
-  tossed one. Nothing is randomly thrown; Shuffle only re-rolls what `loose`
-  made variable and is disabled at 0.
+- `app.js` — UI, built on the two axes above. `materialCanvas` → `arrangeTile`
+  → master tile → hero/export; `seamlessCell` is where the min-cut earns its
+  keep (folding makes its own seamlessness, a lattice repeat does not), and
+  `twoUp` builds half-drop/brick as two cells so they still bake down to ONE
+  file for the printer.
+  Cut-outs are a MATERIAL, not a mode: `latticeCells` (straight / half-drop /
+  brick / diamond / stripe) decides how sprites sit inside the cell, hands
+  motifs out in order, and offers ONE `loose` dial from an exact set to a tossed
+  one. Nothing is randomly thrown; Shuffle only re-rolls what `loose` made
+  variable and is disabled at 0. The composed sheet wraps toroidally at any
+  W×H, which is exactly what lets the repeat axis then fold it.
 - `style.css`
 - `generate.mjs` — shared, runtime-agnostic (fetch + FormData + File): calls
   **OpenAI gpt-image-2** via `/v1/images/edits` (multipart, `image[]` as File) to
-  redraw the fabric as a clean flat faithful print. `buildPrompt(layout,strength)`
-  EVOKES symmetry in words (all-over/damask/hexagon→rosette/triangle) — never
-  pixel-forced — with a strength lead + a forbid-visible-geometry guard. gpt-image-2
-  rejects `input_fidelity`. Prompt pattern learned from `~/Desktop/repos/fit-studio/worker/openai.ts`.
+  redraw the fabric as a clean flat faithful print. The app always sends
+  `layout:'allover'` now — symmetry belongs to the repeat axis, not the prompt.
+  `buildPrompt(layout,strength)` keeps its layout clauses unused, on purpose.
+  gpt-image-2 rejects `input_fidelity`. Prompt pattern learned from
+  `~/Desktop/repos/fit-studio/worker/openai.ts`.
 - `server.mjs` — local dev server: serves the app + POST /generate (reads
   OPENAI_API_KEY from `.env`). App is otherwise client-side; file:// still works
   offline (only AI generation needs a server).
@@ -68,15 +83,16 @@ return to one long scrolling control rail.
 ## Commands
 - `npm test` — engine invariants, no network. Run after any orbifold.js change.
   Tests import orbifold.js through `test_images/engine.mjs`.
-- `npm run test:a11y` — measures every visible string in all three panels at two
+- `npm run test:a11y` — measures every visible string in all three material panels at two
   window heights (size + contrast against what is actually behind it) and exits
   non-zero on any failure, then writes `see-normal/blurred/lowcontrast.png` via
   Chrome's vision-deficiency emulation. LOOK at the blurred one after any type
   or colour change — it is the fastest way to find what has quietly become
   unreadable.
 - `npm run test:ui` — drives the real app in Playwright (starts its own server
-  if none is up): layout previews, motif sets and their seams, export, and the
-  AI path with `/generate` stubbed so no key is spent. It also fails on
+  if none is up): every material × repeat combination checked for wrap, motif
+  sets and their seams, export, and the redraw path with `/generate` stubbed so
+  no key is spent. It also fails on
   overlapping controls and panels clipped at 1280×780 — run it after any
   index.html/style.css change, since the control pane is a fixed-height column
   and new rows silently fall off the bottom.
@@ -100,6 +116,11 @@ When a panel no longer fits, spacing gives — never type size.
   export code handles W×H masters.
 - Fundamental domains sample from the CENTRE of the crop box (people frame the
   subject in the middle); the crop overlay must always match prepDomain.
+- The source rail widens (taking from the CENTRE, whose hero is height-limited)
+  whenever a material brings settings with it — `.bench:has(#cutoutSettings…)`.
+  Without it the crop was squeezed to an unusable strip at 1280×780 and the set
+  captions clipped. The repeat picker keeps the full right-hand column in every
+  case; that is the point of putting material on the left.
 - The thumbnails are the interface — she picks a repeat by eye, not by name, so
   the pickers FILL their panel: the grid takes the leftover height and each
   chip's canvas is absolutely positioned over the whole cell, with the caption

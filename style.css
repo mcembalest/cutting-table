@@ -192,9 +192,6 @@
   .genbtn:disabled{opacity:.7}
   .genstatus{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
   .genstatus.err{color:var(--thread)}
-  #genBlock.active{border-color:var(--indigo);box-shadow:0 0 0 1px var(--indigo)}
-  #layoutRow{margin-bottom:12px}
-  #genBlock .genbtn{margin-top:14px}
   /* pick-from-a-few: a strip of recent results */
   .genresults{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
   .genthumb{width:52px;height:52px;padding:0;border:1px solid var(--line);border-radius:7px;
@@ -234,15 +231,9 @@
   .result-name{margin:0;font-family:var(--serif);font-size:18px;font-weight:400;color:var(--ink)}
   .result-note{margin:3px 0 0;font-size:12.5px;line-height:1.45;color:var(--muted);max-width:72ch}
 
-  .mode-switch{padding:12px}
-  .mode-switch .label{margin-bottom:8px}
-  .mode-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:4px;
-    border-radius:10px;background:var(--sunk);border:1px solid var(--line-soft)}
-  .mode-tab{min-width:0;padding:9px 5px;border:0;border-radius:7px;background:transparent;
-    color:var(--muted);font-size:13.5px;font-weight:650}
-  .mode-tab:hover{background:var(--surface);color:var(--ink)}
-  .mode-tab.active{background:var(--indigo);color:#fff;
-    box-shadow:0 1px 3px rgba(31,28,24,.18)}
+  /* three material chips, one row: what the ink is made of */
+  .matgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .matgrid canvas{height:52px}
 
   @media(min-width:981px){
     body{overflow:hidden}
@@ -259,11 +250,23 @@
       grid-template-columns:minmax(230px,280px) minmax(360px,1fr) minmax(300px,400px);
       gap:12px;align-items:stretch}
     .bench:has(.control-pane[hidden]){grid-template-columns:minmax(250px,290px) minmax(0,1fr)}
+    /* Cut-outs bring a whole toolkit into the source rail. Widen it from the
+       CENTRE, whose hero canvas is height-limited and has width to spare — the
+       alternative was squeezing the crop down to an unusable strip. */
+    .bench:has(#cutoutSettings:not([hidden])){
+      grid-template-columns:minmax(300px,330px) minmax(300px,1fr) minmax(300px,400px)}
     .rail,.control-pane{min-width:0;min-height:0}
     .source-pane{display:flex;flex-direction:column;gap:10px;overflow:hidden}
     .source-pane .block{padding:12px}
     .source-pane .label{margin-bottom:8px}
-    .source-pane #imgBlock{flex:none}
+    .source-pane #imgBlock,.source-pane #materialBlock{flex:none}
+    /* the crop gives up height when a material brings settings with it — when
+       you are tuning cut-outs you are not fine-tuning the crop */
+    .source-pane:has(#cutoutSettings:not([hidden])) #cropWrap{flex:0 1 auto}
+    .source-pane:has(#cutoutSettings:not([hidden])) .cropframe{min-height:150px}
+    #materialBlock{overflow:hidden}
+    #materialRow{margin-bottom:10px}
+    #redrawSettings .genbtn{margin-top:10px}
     #cropWrap>.labelrow{margin:0 0 8px}
     #cropWrap{flex:1;min-height:0;display:flex;flex-direction:column}
     #cropWrap .cropframe{flex:1;min-height:0}
@@ -286,12 +289,9 @@
     .stagearrow{padding-bottom:14px}
 
     .control-pane{display:flex;flex-direction:column;gap:10px}
-    .control-stage{flex:1;min-height:0}
-    .control-stage>.block:not([hidden]){height:100%;overflow:auto;padding:12px}
-    .control-stage>.block>.label{margin-bottom:8px}
-    /* the method tabs are self-labelling; the heading was 30px of nothing */
-    .mode-switch{padding:6px}
-    .mode-switch .label{display:none}
+    /* the repeat picker owns the column: it is the axis with twenty options */
+    #methodBlock{flex:1;min-height:0;padding:12px}
+    #methodBlock>.label{margin-bottom:8px}
     #sizeBlock{flex:none;padding:12px}
     #sizeBlock>.label{margin-bottom:6px}
     #sizeBlock .field{margin-top:7px}
@@ -308,31 +308,28 @@
        thumbnail grows into its cell, so the chips are as large as the space
        allows and nothing ever needs scrolling. object-fit keeps the pattern
        undistorted when the cell is a different shape than the drawn bitmap. */
-    #methodBlock,#genBlock{display:flex;flex-direction:column;overflow:hidden}
+    #methodBlock{display:flex;flex-direction:column;overflow:hidden}
+    /* twenty repeats: three lattice + seventeen signatures, 3 across */
     .sigrid{flex:1;min-height:0;grid-template-columns:repeat(3,minmax(0,1fr));
-      grid-template-rows:repeat(6,minmax(0,1fr));gap:6px}
-    /* the previews absorb the leftover height — everything else keeps its size
-       (the global button{flex:1} would otherwise inflate Generate into a slab) */
-    #genBlock>*{flex:none}
-    #layoutRow{flex:1;min-height:0;grid-template-rows:repeat(2,minmax(0,1fr))}
+      grid-template-rows:repeat(7,minmax(0,1fr));gap:6px}
     /* The caption sits ON the thumbnail rather than under it. Below it, a name
        that wrapped to two lines ate that chip's image height — so the chips in
        a row came out different sizes and the longest-named ones were the
        hardest to see. As an opaque bar it costs the same pixels for every chip,
        one line or two, and the image gets the whole cell. */
-    #methodBlock .sigchip,#layoutRow .laychip{display:block;position:relative;min-height:0}
-    #methodBlock .sigchip canvas,#layoutRow .laychip canvas{position:absolute;inset:0;
+    #methodBlock .sigchip{display:block;position:relative;min-height:0}
+    #methodBlock .sigchip canvas{position:absolute;inset:0;
       width:100%;height:100%;object-fit:cover}
-    #methodBlock .sigcap,#layoutRow .sigcap{position:absolute;left:0;right:0;bottom:0;
+    #methodBlock .sigcap{position:absolute;left:0;right:0;bottom:0;
       background:var(--surface);border-top:1px solid var(--line-soft)}
     /* restated at this specificity: the id above outranks the plain
        :has(:checked) rule, which would leave white text on the surface */
-    #methodBlock .sigchip:has(input:checked) .sigcap,
-    #layoutRow .laychip:has(input:checked) .sigcap{background:var(--indigo);color:#fff}
+    #methodBlock .sigchip:has(input:checked) .sigcap{background:var(--indigo);color:#fff}
     .sigcap{padding:4px 6px 5px}
     .sigcap b{font-size:12.5px;line-height:1.2}
     .laygrid{gap:6px}
-    /* the five sets fit one row here, which keeps the four dials above the fold */
+    /* five sets, one row — the rail is widened above precisely so the captions
+       ("Straight", "Diamond") are not clipped at 12px */
     .setgrid{grid-template-columns:repeat(5,minmax(0,1fr))}
     .setgrid .sigcap{padding:3px 2px 4px;text-align:center}
     .setgrid .sigcap b{font-size:12px;letter-spacing:-.015em}
@@ -367,8 +364,10 @@
        sizes are NOT part of this budget — legibility is the point; spacing is
        what gives. */
     .mchip{width:40px;height:40px}
-    .motifstrip{max-height:88px;margin-top:6px}
-    .setgrid canvas{height:32px}
+    .motifstrip{max-height:64px;margin-top:6px}
+    .setgrid canvas{height:30px}
+    .source-pane:has(#cutoutSettings:not([hidden])) .cropframe{min-height:120px}
+    #cutoutSettings .field{margin-top:5px}
     #ground{height:24px}
     .ghost.tiny{padding:4px 9px}
     .dials{gap:0 12px}
@@ -387,6 +386,6 @@
     .bolt{order:2;position:static}
     .source-pane{order:1}
     .control-pane{order:3}
-    .control-stage>.block:not([hidden]){height:auto}
+    #methodBlock{height:auto}
     .sigrid{grid-template-columns:repeat(3,minmax(0,1fr))}
   }

@@ -106,10 +106,12 @@ into the container env, and a same-origin check on /refine. See git-less
 history: worker/index.ts + Dockerfile as of 2026-07-22.
 
 ## Other parked ideas
-- Scatter under any symmetry: place motifs inside the fundamental domain and
-  let the signature replicate them (Scatter currently only does plain tossing).
-- Min-cut / jagged seam for Plain repeat on photos (the professional answer for
-  organic seamless tiling of asymmetric material).
+- ~~Min-cut / jagged seam for Plain repeat on photos~~ — **done 2026-07-27**, it
+  is the "Plain" repeat (`seamlessCell`).
+- Cut-outs under any symmetry: **partly done 2026-07-27** — cut-outs are now a
+  material, so any signature folds them. But it folds the COMPOSED SHEET, so a
+  motif straddling the fundamental domain gets sliced. The proper version places
+  sprites inside the domain and lets the signature replicate them.
 - A better word than "kaleidoscope" for the irreducible unit, pending the
   user's coinage. ("orbifold" = the piece with its edges glued up; "fundamental
   domain" = the flat cut-out. The stage strip labels it plainly: "the piece".)

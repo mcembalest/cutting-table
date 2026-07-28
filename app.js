@@ -20,7 +20,7 @@
   let crop={cx:0,cy:0,side:0};
   const genBtn=$('genBtn'),genStatus=$('genStatus'),materialBlock=$('materialBlock');
   const strengthIn=$('strength'),strengthVal=$('strengthVal'),genResults=$('genResults');
-  const GEN_HINT='Takes about 30–60 seconds. Make a few and pick your favourite.';
+  const GEN_HINT='Takes about 20 seconds. Make a few and pick your favourite.';
   let genTile=null,generating=false;                 // the model's redraw, made seamless
   let genList=[],genSel=-1;                          // recent redraws, for pick-from-a-few
 
@@ -574,7 +574,23 @@
       comps.push({id:idc,area,x0,x1,y0,y1});
     }
     comps.sort((a,b)=>b.area-a.area);
-    const kept=comps.filter(c=>c.area>N*N*0.002).slice(0,14);
+    // What survives has to be a MOTIF, not the garment. Dropping a photo of a
+    // dress on a pale background keys out the whole dress as one blob — and a
+    // print made of dress silhouettes is the "cheap" look. Three tests:
+    // too small to print, too big to be a motif, and spanning the frame.
+    const N2=N*N;
+    const kept=comps.filter(c=>{
+      const w=c.x1-c.x0+1,h=c.y1-c.y0+1;
+      if(c.area<N2*0.004)return false;          // a speck; it can only be upscaled into mush
+      if(c.area>N2*0.35)return false;           // that is the cloth itself, not a shape on it
+      if(Math.max(w,h)<N*0.05)return false;
+      // A shape that reaches right across the crop is not a shape ON the cloth —
+      // it is the cloth, or the garment. This is the test that stops a photo of a
+      // dress on a pale background from becoming a print made of dresses.
+      if(w>N*0.85||h>N*0.85)return false;
+      const spans=(c.x0<=1)+(c.y0<=1)+(c.x1>=N-2)+(c.y1>=N-2);
+      return spans<3;
+    }).slice(0,14);
     // cut each component into a sprite with a soft alpha edge
     const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
     motifs=kept.map(c=>{
@@ -598,11 +614,22 @@
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
         const q=y*w+x,p=(c.y0+y)*N+(c.x0+x),i=p*4,j=q*4;
         if(label[p]!==c.id&&outside[q]){o[j+3]=0;continue;}
-        o[j]=d[i];o[j+1]=d[i+1];o[j+2]=d[i+2];
-        o[j+3]=label[p]===c.id?Math.round(255*sm((dist(i)-tol*0.7)/(tol*0.7))):255;
+        // A narrower ramp: the old one faded over the full tolerance, which put a
+        // wide translucent skirt around every shape. Half a tolerance is still
+        // anti-aliased but the shape has an edge again.
+        const a=label[p]===c.id?Math.round(255*sm((dist(i)-tol*0.85)/(tol*0.35))):255;
+        o[j+3]=a;
+        if(a===0)continue;
+        // Colour decontamination. An edge pixel is a blend of the motif and the
+        // ground it was photographed on; composite it onto a NEW ground and the
+        // old one shows as a halo. Solve the blend back out.
+        const f=a/255;
+        o[j]  =f>0.999?d[i]  :Math.max(0,Math.min(255,(d[i]  -(1-f)*bg[0])/f));
+        o[j+1]=f>0.999?d[i+1]:Math.max(0,Math.min(255,(d[i+1]-(1-f)*bg[1])/f));
+        o[j+2]=f>0.999?d[i+2]:Math.max(0,Math.min(255,(d[i+2]-(1-f)*bg[2])/f));
       }
       cv.getContext('2d').putImageData(out,0,0);
-      return {cv,w,h,on:true};
+      return {cv,w,h,ex:N,on:true};
     });
     buildMotifStrip();
   }
@@ -613,7 +640,7 @@
     const head=$('materialHead');
     if(head)head.textContent=material()==='cutouts'&&motifs.length
       ?`Made from · ${motifs.length} shape${motifs.length===1?'':'s'}`:'Made from';
-    if(!motifs.length){motifStrip.innerHTML='<span class="none">No shapes found — raise lift, or set ground to your background colour.</span>';return;}
+    if(!motifs.length){motifStrip.innerHTML='<span class="none">No shapes found — crop tighter onto the cloth itself, raise lift, or set ground to your background colour.</span>';return;}
     motifs.forEach(m=>{
       const b=document.createElement('button');b.type='button';b.className='mchip';
       const t=document.createElement('canvas');
@@ -693,8 +720,16 @@
     ctx.fillStyle=groundIn.value;ctx.fillRect(0,0,W,H);
     ctx.imageSmoothingQuality='high';
     const S=Math.min(W,H);
+    // ONE scale for every shape, set so the LARGEST fills its cell per the size
+    // dial. Each shape used to be scaled to fill its own cell, which normalised
+    // them all to the same size — so the smallest was upscaled hardest (a 90px
+    // shape blown to 500px is the "cheap, low-res" look) and the print lost the
+    // size relationships the cloth actually has. A shared factor keeps a small
+    // leaf small and never upscales anything more than the biggest motif.
+    let maxDim=1;
+    for(const p of placements)maxDim=Math.max(maxDim,Math.max(p.m.w,p.m.h));
     for(const p of placements){
-      const sc=p.s*S/Math.max(p.m.w,p.m.h),w=p.m.w*sc,h=p.m.h*sc,rr=Math.hypot(w,h)/2;
+      const sc=p.s*S/maxDim,w=p.m.w*sc,h=p.m.h*sc,rr=Math.hypot(w,h)/2;
       for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
         const cx=(p.x+dx)*W,cy=(p.y+dy)*H;
         if(cx+rr<0||cx-rr>W||cy+rr<0||cy-rr>H)continue;
@@ -758,6 +793,9 @@
     const m=material();
     if(m==='redraw'&&!genTile)
       return 'Press “Redraw this fabric” on the left. Until then this is your photograph.';
+    // a bare ground is alarming without a reason for it
+    if(m==='cutouts'&&!motifs.length)
+      return 'No shapes lifted at this crop — drag the crop onto the cloth itself rather than the whole garment, or raise lift.';
     return MAT_NOTE[m]+' '+(ARR_NOTE[repeatOf()]||ARR_NOTE.fold);
   }
   function drawHero(){

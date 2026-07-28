@@ -128,8 +128,14 @@ async function geometry(tag) {
 await geometry('generate 1440x900');
 
 // --- 3. motif sets --------------------------------------------------------
+// crop onto the cloth: at the default 82% of a garment photo the lift correctly
+// finds no MOTIFS (only the dress outline), so this section would test a blank
+await page.evaluate(() => {
+  const el = document.getElementById('cropSize');
+  el.value = '34'; el.dispatchEvent(new Event('input', { bubbles: true }));
+});
 await pick('material', 'cutouts');
-await page.waitForTimeout(1400);   // motif extraction is debounced
+await page.waitForTimeout(1800);   // motif extraction is debounced
 const strip = await page.evaluate(() => document.getElementById('materialHead').textContent);
 ok.push('shapes: ' + strip);
 
@@ -155,8 +161,11 @@ for (const s of sets) {
     }
     return { wrap: +wrap.toFixed(1), interior: +interior.toFixed(1) };
   });
-  const seamless = r.wrap <= Math.max(r.interior * 1.1, 12);
-  (seamless ? ok : bad).push(`set ${s}: wrap jump ${r.wrap} vs interior ${r.interior} — ${seamless ? 'seamless' : 'SEAM'}`);
+  // interior === 0 means a flat tile — nothing was drawn, and "no seam" on an
+  // empty image is not a pass
+  const blank = r.interior < 8;
+  const seamless = !blank && r.wrap <= Math.max(r.interior * 1.1, 12);
+  (seamless ? ok : bad).push(`set ${s}: wrap jump ${r.wrap} vs interior ${r.interior} — ${blank ? 'BLANK TILE' : seamless ? 'seamless' : 'SEAM'}`);
 }
 await page.screenshot({ path: path.join(SHOT, 'motifs.png') });
 

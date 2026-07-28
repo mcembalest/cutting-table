@@ -152,3 +152,43 @@ Still open from §5: cut-outs are folded as a composed *sheet*, so a motif
 straddling the fundamental domain is sliced. And the redraw path has only been
 verified against a stubbed response — it has not yet been run against real
 gpt-image-2 output.
+
+## 9. Model benchmark + cut-out quality, 2026-07-27
+
+**`design/proof5/models.png`** — same crop, same prompt, timed, n=2–3.
+
+| model | quality | fidelity | time | image tokens |
+|---|---|---|---|---|
+| gpt-image-2 | medium | — | 62.3–62.4s | 2912 |
+| **gpt-image-2** | **low** | — | **18.0–25.7s** | **1352** |
+| gpt-image-1.5 | medium | high | 19.9–20.4s | 5793 |
+| gpt-image-1.5 | low | high | 17.7s | 4931 |
+| gpt-image-1.5 | medium | — | 15.8s | 1648 |
+| gpt-image-1-mini | — | high | rejects `input_fidelity` | — |
+
+`gpt-image-2` at **low** is indistinguishable from medium here across three
+samples, ~3× faster and less than half the tokens. Medium's 62s repeated to
+within 0.1s, so it is the model's character, not load. Now the default.
+
+`gpt-image-1.5` (+`input_fidelity:high`, which gpt-image-2 rejects — the fit-studio
+finding) is equally fast and gives a **flatter, cleaner sheet**, but reinterprets:
+the source's large torn silhouettes came back as small generic cherry blossom.
+Wrong as a default for a tool that promises "it clearly reads as the same fabric",
+but it is the obvious basis for an explicit "redraw it cleaner" option later.
+
+Also fixed here: the `amount` dial had been dead since the unification (the
+all-over branch of `buildPrompt` never read `strength`). It is now a
+faithful ↔ tidier lever.
+
+### Cut-outs printed cheap for three separate reasons
+
+1. **They were often not motifs at all.** A garment photo keys out as one blob —
+   the dress — so the "print" was repeated dress silhouettes. Components larger
+   than a third of the crop, or spanning >85% of it, are now rejected.
+2. **Every shape was scaled to fill its own cell**, normalising them all to one
+   size, which upscaled the smallest hardest and threw away the size
+   relationships of the real cloth. All shapes now share one scale factor.
+3. **The alpha edge was a wide colour-distance ramp**, so each shape wore a
+   translucent skirt of its ORIGINAL ground — a halo once composited onto a new
+   one. The ramp is narrower and edge pixels are now colour-decontaminated
+   (`C = (C − (1−a)·ground) / a`).

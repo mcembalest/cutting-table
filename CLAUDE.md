@@ -63,7 +63,11 @@ the two axes into tabs again, and do not return to one long scrolling rail.
   redraw the fabric as a clean flat faithful print. The app always sends
   `layout:'allover'` now — symmetry belongs to the repeat axis, not the prompt.
   `buildPrompt(layout,strength)` keeps its layout clauses unused, on purpose.
-  gpt-image-2 rejects `input_fidelity`. Prompt pattern learned from
+  `quality:'low'` is the measured default — same output as medium on this task
+  and ~3x faster (62s → 18-26s); the benchmark table and reasoning live in the
+  header comment there, the render in `design/proof5/models.png`. `strength` is
+  live again as a faithful↔tidier lever (it was dead once layout stopped being
+  used). gpt-image-2 rejects `input_fidelity`. Prompt pattern learned from
   `~/Desktop/repos/fit-studio/worker/openai.ts`.
 - `server.mjs` — local dev server: serves the app + POST /generate (reads
   OPENAI_API_KEY from `.env`). App is otherwise client-side; file:// still works
@@ -116,6 +120,16 @@ When a panel no longer fits, spacing gives — never type size.
   export code handles W×H masters.
 - Fundamental domains sample from the CENTRE of the crop box (people frame the
   subject in the middle); the crop overlay must always match prepDomain.
+- Cut-outs must be MOTIFS, not the garment. `extractMotifs` rejects components
+  that are too small to print, larger than a third of the crop, or spanning >85%
+  of it — a photo of a dress on a pale background otherwise keys out as one blob
+  and the "print" becomes repeated dress silhouettes. When nothing survives, say
+  so in the centre rather than showing a bare ground.
+- Every cut-out shares ONE scale factor (`maxDim` in `drawCutouts`). Scaling each
+  shape to fill its own cell normalised them all to one size, so the smallest was
+  upscaled hardest — that was the "cheap, low-res" look — and the print lost the
+  size relationships the cloth has. `npm run test:ui` fails a blank tile now, so
+  over-aggressive rejection cannot pass silently.
 - The source rail widens (taking from the CENTRE, whose hero is height-limited)
   whenever a material brings settings with it — `.bench:has(#cutoutSettings…)`.
   Without it the crop was squeezed to an unusable strip at 1280×780 and the set

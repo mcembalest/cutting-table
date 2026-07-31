@@ -118,8 +118,24 @@ When a panel no longer fits, spacing gives — never type size.
   gates this (absolute wrap-vs-interior jump checks, exact symmetry checks).
 - Hex-lattice signatures (aspect √3) produce non-square tiles; all preview and
   export code handles W×H masters.
-- Fundamental domains sample from the CENTRE of the crop box (people frame the
-  subject in the middle); the crop overlay must always match prepDomain.
+- **The core** is this project's word for the irreducible unit (the fundamental
+  domain). Engine comments may say "fundamental domain" — correct there —
+  but everything user-facing says core.
+- The core sits at the CENTRE of the crop box by default (people frame the
+  subject in the middle), and `prepDomain(…, anchor)` moves it: `{u,v}` is its
+  position as a fraction of the SLACK in each axis, so the same anchor means the
+  same thing for every signature and survives switching between them. Dragging
+  inside the core's outline moves the core, anywhere else moves the crop, and the
+  arrow keys nudge whichever was last taken hold of. **The crop overlay must
+  always match prepDomain** — `coreSlack` × `core.{u,v}` in `drawDomainOverlay`
+  reproduces `coreOrigin`, and `drawCutoutsInCore` mirrors it a third time; all
+  three have to move together.
+- Cut-outs are the one material whose parts are DISCRETE, so a fold can slice one
+  in half. Under a signature `drawCutoutsInCore` lays the sprites strictly INSIDE
+  the core and lets the symmetry replicate them whole; lattice repeats have no
+  core and keep the toroidal sheet. Do not go back to folding the composed sheet.
+  `materialCanvas(W,H,forKey)` takes the repeat it is destined for because the
+  19 chip thumbnails each ask for a DIFFERENT one.
 - Cut-outs must be MOTIFS, not the garment. `extractMotifs` rejects components
   that are too small to print, larger than a third of the crop, or spanning >85%
   of it — a photo of a dress on a pale background otherwise keys out as one blob

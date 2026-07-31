@@ -36,7 +36,7 @@
           <button type="button" id="changePhoto" class="ghost tiny">Change photo</button>
         </div>
         <div class="cropframe"><canvas id="crop" tabindex="0"
-             aria-label="Crop box — drag it, or nudge it with the arrow keys"></canvas></div>
+             aria-label="Crop box — drag it, or nudge it with the arrow keys. Drag inside the outlined core to choose which part of the crop the repeat is built from."></canvas></div>
         <div class="field">
           <label for="cropSize">size</label>
           <input type="range" id="cropSize" min="10" max="100" value="82">
@@ -179,13 +179,13 @@
         </label>
       </div>
 
-      <!-- the piece she picks → the one tile that gets exported. (There was a
+      <!-- the core she picks → the one tile that gets exported. (There was a
            third stage showing the tile repeated; the hero above IS that, at
            eight times the size, so it only added a thing to look at.) -->
-      <div class="stages" id="stages" hidden aria-label="From your piece to the exported tile">
-        <figure class="stage" id="stagePieceFig">
-          <canvas id="stagePiece" width="128" height="128"></canvas>
-          <figcaption>the piece it is built from</figcaption>
+      <div class="stages" id="stages" hidden aria-label="From the core to the exported tile">
+        <figure class="stage" id="stageCoreFig">
+          <canvas id="stageCore" width="128" height="128"></canvas>
+          <figcaption>the core it is built from</figcaption>
         </figure>
         <span class="stagearrow" id="stageArrow1" aria-hidden="true">→</span>
         <figure class="stage">

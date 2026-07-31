@@ -1,12 +1,12 @@
 # TODO / parked ideas
 
-## Edit the kaleidoscope (future, maybe)
+## Edit the core (future, maybe)
 
-The app is a **pattern editor**: it unfolds one irreducible unit (the
-fundamental domain — CBGS call it the kaleidoscope) into a repeat. The natural
-place for an AI image editor is **before** the unfold: edit the irreducible
-unit itself (clean it up, extend motifs to the domain edges, restyle), then let
-the engine do the repeating. The old AI layer instead healed seams *after*
+The app is a **pattern editor**: it unfolds one irreducible unit — **the core**
+(the fundamental domain; CBGS call it the kaleidoscope) — into a repeat. The
+natural place for an AI image editor is **before** the unfold: edit the core
+itself (clean it up, extend motifs to its edges, restyle), then let the engine
+do the repeating. The old AI layer instead healed seams *after*
 tiling — removed 2026-07-23 (it only ever served Plain repeat, and the orbifold
 engine made the other 16 signatures seamless without it).
 
@@ -108,14 +108,19 @@ history: worker/index.ts + Dockerfile as of 2026-07-22.
 ## Other parked ideas
 - ~~Min-cut / jagged seam for Plain repeat on photos~~ — **done 2026-07-27**, it
   is the "Plain" repeat (`seamlessCell`).
-- Cut-outs under any symmetry: **partly done 2026-07-27** — cut-outs are now a
-  material, so any signature folds them. But it folds the COMPOSED SHEET, so a
-  motif straddling the fundamental domain gets sliced. The proper version places
-  sprites inside the domain and lets the signature replicate them.
-- A better word than "kaleidoscope" for the irreducible unit, pending the
-  user's coinage. ("orbifold" = the piece with its edges glued up; "fundamental
-  domain" = the flat cut-out. The stage strip labels it plainly: "the piece".)
-- Movable piece: let the user drag the fundamental domain WITHIN the crop to
-  choose which part of the photo is irreducible (today prepDomain locks it to the
-  crop centre). Offered alongside the piece→tile→print strip; strip shipped, this
-  control deferred.
+- ~~Cut-outs under any symmetry~~ — **done 2026-07-31**. `drawCutoutsInCore`
+  lays the sprites strictly INSIDE the core and lets the signature replicate
+  them, so nothing is sliced; because the core then meets its edges in nothing
+  but ground, those tiles are exactly seamless with no conditioning left to do
+  (`cutouts × **` and `cutouts × 442` went to a wrap jump of 0). Lattice repeats
+  keep the toroidal sheet. Renders in `design/proof6/`.
+- ~~A better word than "kaleidoscope" for the irreducible unit~~ — **the core**
+  (user's coinage, 2026-07-31). "orbifold" = the core with its edges glued up;
+  "fundamental domain" = the flat cut-out. Engine comments still say fundamental
+  domain, which is correct there; everything user-facing says core.
+- ~~Movable core~~ — **done 2026-07-31**. `prepDomain(…, anchor)` takes the
+  core's position as a fraction of the slack, so the same anchor means the same
+  thing for every signature. Dragging inside the core's outline in the crop moves
+  it; anywhere else still moves the crop, and the arrow keys nudge whichever was
+  last taken hold of. Same crop, very different print — see
+  `design/proof6/core-centred.png` vs `core-moved.png`.

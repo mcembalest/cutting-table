@@ -71,18 +71,30 @@ const wrapCheck = () => page.evaluate(() => {
            name: document.getElementById('resultName').textContent,
            tile: m.width + 'x' + m.height };
 });
+// Cut-outs need a crop tight onto the CLOTH: at the default 82% of a garment
+// photo the lift correctly finds no motifs, and every cut-out tile here would be
+// blank ground — which sails through a seam check and tests nothing. Same reason
+// section 3 crops in.
+const cropTo = pct => page.evaluate(v => {
+  const el = document.getElementById('cropSize');
+  el.value = v; el.dispatchEvent(new Event('input', { bubbles: true }));
+}, String(pct));
 for (const mat of ['photo', 'cutouts']) {
   await pick('material', mat);
-  if (mat === 'cutouts') await page.waitForTimeout(1200);   // extraction is debounced
+  if (mat === 'cutouts') { await cropTo(34); await page.waitForTimeout(1800); }
   for (const rep of ['plain', 'drop', 'brick', '**', '442', '632']) {
     await pick('method', rep);
     const r = await wrapCheck();
-    const seamless = r.wrap <= Math.max(r.interior * 1.1, 12);
-    (seamless ? ok : bad).push(`${mat} × ${rep}: "${r.name}" ${r.tile} wrap ${r.wrap} vs interior ${r.interior} — ${seamless ? 'seamless' : 'SEAM'}`);
+    // a flat tile is not a seamless one — under a signature the cut-outs are laid
+    // inside the core, and a bug there shows up as bare ground, not as a seam
+    const blank = r.interior < 8;
+    const seamless = !blank && r.wrap <= Math.max(r.interior * 1.1, 12);
+    (seamless ? ok : bad).push(`${mat} × ${rep}: "${r.name}" ${r.tile} wrap ${r.wrap} vs interior ${r.interior} — ${blank ? 'BLANK TILE' : seamless ? 'seamless' : 'SEAM'}`);
   }
 }
 await pick('material', 'photo');
 await pick('method', 'plain');
+await cropTo(82);
 await page.screenshot({ path: path.join(SHOT, 'axes.png') });
 
 // --- 2. overlap + overflow across all three panels ------------------------

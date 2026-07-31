@@ -1,6 +1,11 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "cuttingtable",
+  // Branded subdomain. workers_dev/preview_urls kept true so the existing
+  // *.workers.dev URLs (and their Access policies) keep working.
+  "workers_dev": true,
+  "preview_urls": true,
+  "routes": [{ "pattern": "cuttingtable.bergentailorshop.com", "custom_domain": true }],
   "compatibility_date": "2026-07-04",
   // Worker serves the static app (ASSETS) and POST /generate (image model).
   // `npm run build:site` copies the app files into ./public.

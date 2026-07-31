@@ -5,8 +5,8 @@
   const fileInput=$('file'),drop=$('drop'),dropLabel=$('dropLabel');
   const master=$('master'),work=$('work'),srcDisp=$('srcDisp'),cropCanvas=$('crop');
   const hero=$('hero');
-  const stagePiece=$('stagePiece'),stageTile=$('stageTile'),
-        stagePieceFig=$('stagePieceFig'),stageArrow1=$('stageArrow1');
+  const stageCore=$('stageCore'),stageTile=$('stageTile'),
+        stageCoreFig=$('stageCoreFig'),stageArrow1=$('stageArrow1');
   const cmIn=$('cm'),dpiIn=$('dpi'),exportLine=$('exportLine'),exportWarn=$('exportWarn');
   const cropSizeIn=$('cropSize'),cropSizeVal=$('cropSizeVal');
   const repsIn=$('reps'),repsVal=$('repsVal'),seamsIn=$('seams');
@@ -18,6 +18,14 @@
   let img=null;
   let disp={w:0,h:0,scale:1};
   let crop={cx:0,cy:0,side:0};
+  // THE CORE — the irreducible piece the repeat is built from. The crop says
+  // which part of the photo the pattern uses; the core says which part of THAT
+  // is actually drawn, everything else being generated from it by mirrors and
+  // turns. It used to be locked to the crop centre. {u,v} is its position as a
+  // fraction of the slack, so 0.5,0.5 is centred whatever the signature and the
+  // value survives switching between them.
+  let core={u:0.5,v:0.5};
+  const clamp01=t=>t<0?0:t>1?1:t;
   const genBtn=$('genBtn'),genStatus=$('genStatus'),materialBlock=$('materialBlock');
   const strengthIn=$('strength'),strengthVal=$('strengthVal'),genResults=$('genResults');
   const GEN_HINT='Takes about 20 seconds. Make a few and pick your favourite.';
@@ -106,6 +114,7 @@
     const m=Math.min(disp.w,disp.h/aspect());
     cropSizeIn.value=82;cropSizeVal.textContent='82%';
     crop.side=m*0.82;crop.cx=disp.w/2;crop.cy=disp.h/2;clampCrop();
+    core={u:0.5,v:0.5};dragWhat='crop';
   }
   // The crop box is one translational cell of the pattern: width `side`, height
   // `side·aspect` (√3-taller for the hexagonal signatures).
@@ -128,15 +137,27 @@
     ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,s-1,sh-1);
     drawDomainOverlay(ctx,x,y,s,sh);
   }
-  // Show the fundamental domain — the part of the crop the symmetry actually
-  // uses; the rest of the cell is generated from it by mirrors/turns.
+  // Slack available to the core, in cell-x units: how far its bounding box can
+  // travel inside the crop before it runs off an edge. Zero on the axes where
+  // the domain is already the full width or height of the cell (p2, p3, …), and
+  // then the core simply does not move that way.
+  function coreSlack(sig){
+    const [bx0,by0,bx1,by1]=sig.box;
+    return [Math.max(0,1-(bx1-bx0)),Math.max(0,sig.aspect-(by1-by0))];
+  }
+  // Show the core — the part of the crop the symmetry actually uses; the rest of
+  // the cell is generated from it by mirrors/turns. MUST agree with prepDomain's
+  // extraction window, which is what `coreSlack` × core.{u,v} reproduces.
+  let corePts=null;                    // last drawn outline, in crop-canvas px
   function drawDomainOverlay(ctx,x,y,w,h){
-    if(isLattice(repeatOf()))return;  // a lattice repeat has no fundamental domain
+    corePts=null;
+    if(isLattice(repeatOf()))return;  // a lattice repeat has no core
     const sig=curSig();
     if(!sig||sig.sig==='o')return;
-    const [bx0,by0,bx1,by1]=sig.box;
-    const ou=(1-(bx1-bx0))/2-bx0, ov=(sig.aspect-(by1-by0))/2-by0;  // domain sits centred in the crop
+    const [bx0,by0]=sig.box,[su,sv]=coreSlack(sig);
+    const ou=su*core.u-bx0, ov=sv*core.v-by0;
     const pts=sig.domain.map(([u,v])=>[x+(u+ou)*w,y+((v+ov)/sig.aspect)*h]);
+    corePts=pts;
     ctx.save();
     ctx.beginPath();ctx.rect(x,y,w,h);
     ctx.moveTo(pts[0][0],pts[0][1]);
@@ -152,27 +173,63 @@
     ctx.restore();
   }
   let dragging=false,doff={x:0,y:0};
+  // Which of the two things in this canvas the pointer took hold of. Grabbing
+  // INSIDE the core outline moves the core within the crop; anywhere else moves
+  // the crop, as it always did. No extra chrome, and the outline is already
+  // drawn — but it also decides what the arrow keys nudge, so the last thing she
+  // dragged stays the thing she can place exactly.
+  let dragWhat='crop';
   const evPos=ev=>{const r=cropCanvas.getBoundingClientRect();
     const px=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
     const py=(ev.touches?ev.touches[0].clientY:ev.clientY)-r.top;
     return {x:px*(cropCanvas.width/r.width),y:py*(cropCanvas.height/r.height)};};
-  const startDrag=ev=>{ev.preventDefault();dragging=true;const p=evPos(ev);doff={x:p.x-crop.cx,y:p.y-crop.cy};};
-  const moveDrag=ev=>{if(!dragging)return;ev.preventDefault();const p=evPos(ev);crop.cx=p.x-doff.x;crop.cy=p.y-doff.y;clampCrop();render();};
+  const inCore=p=>{
+    if(!corePts)return false;
+    let hit=false;
+    for(let i=0,j=corePts.length-1;i<corePts.length;j=i++){
+      const [xi,yi]=corePts[i],[xj,yj]=corePts[j];
+      if((yi>p.y)!==(yj>p.y)&&p.x<(xj-xi)*(p.y-yi)/(yj-yi)+xi)hit=!hit;
+    }
+    return hit;
+  };
+  // px → core.{u,v}. The core's travel is `slack` cell-x units and the cell is
+  // crop.side px wide, so one px is 1/(side·slack) of the trip.
+  function nudgeCore(dx,dy){
+    const sig=curSig();if(!sig)return;
+    const [su,sv]=coreSlack(sig);
+    if(su>1e-6)core.u=clamp01(core.u+dx/(crop.side*su));
+    if(sv>1e-6)core.v=clamp01(core.v+dy/(crop.side*sv));
+  }
+  const startDrag=ev=>{ev.preventDefault();dragging=true;const p=evPos(ev);
+    dragWhat=inCore(p)?'core':'crop';doff={x:p.x-crop.cx,y:p.y-crop.cy};
+    if(dragWhat==='core')doff={x:p.x,y:p.y};};
+  const moveDrag=ev=>{if(!dragging)return;ev.preventDefault();const p=evPos(ev);
+    if(dragWhat==='core'){nudgeCore(p.x-doff.x,p.y-doff.y);doff={x:p.x,y:p.y};}
+    else{crop.cx=p.x-doff.x;crop.cy=p.y-doff.y;clampCrop();}
+    render();};
   const endDrag=()=>{dragging=false;};
   cropCanvas.addEventListener('mousedown',startDrag);
   window.addEventListener('mousemove',moveDrag);window.addEventListener('mouseup',endDrag);
   cropCanvas.addEventListener('touchstart',startDrag,{passive:false});
   cropCanvas.addEventListener('touchmove',moveDrag,{passive:false});
   cropCanvas.addEventListener('touchend',endDrag);
+  // the outline is only a hint until the cursor says it is a handle
+  cropCanvas.addEventListener('mousemove',ev=>{
+    if(dragging)return;
+    cropCanvas.style.cursor=inCore(evPos(ev))?'grab':'move';
+  });
   // Dragging is coarse — a mouse move is at best a display pixel, which is
   // three or four source pixels. Arrows nudge one display pixel, Shift ten, so
-  // the repeat can be landed on a motif exactly.
+  // the repeat can be landed on a motif exactly. They move whichever of the crop
+  // or the core was last taken hold of.
   cropCanvas.addEventListener('keydown',ev=>{
     const step=ev.shiftKey?10:1;
     const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[ev.key];
     if(!d)return;
     ev.preventDefault();
-    crop.cx+=d[0]*step;crop.cy+=d[1]*step;clampCrop();render();
+    if(dragWhat==='core'&&corePts)nudgeCore(d[0]*step,d[1]*step);
+    else{crop.cx+=d[0]*step;crop.cy+=d[1]*step;clampCrop();}
+    render();
   });
   cropSizeIn.addEventListener('input',()=>{cropSizeVal.textContent=cropSizeIn.value+'%';
     crop.side=Math.min(disp.w,disp.h/aspect())*(+cropSizeIn.value/100);clampCrop();render();});
@@ -274,12 +331,24 @@
   // ---------- axis 1: the material, as a W×H sheet ----------
   // Every material answers the same question — "give me W×H of the stuff this
   // print is made of" — so every repeat below can consume any of them.
-  function materialCanvas(W,H){
+  // `forKey` is the repeat this sheet is destined for — it defaults to the
+  // chosen one, but the 19 chip thumbnails each ask for a DIFFERENT repeat, and
+  // cut-outs are laid out differently depending on the answer.
+  function materialCanvas(W,H,forKey){
+    const key=forKey||repeatOf();
     const c=document.createElement('canvas');c.width=W;c.height=H;
     const x=c.getContext('2d');x.imageSmoothingQuality='high';
     const m=material();
     if(m==='redraw'&&genTile){x.drawImage(genTile,0,0,W,H);return c;}
-    if(m==='cutouts'){drawCutouts(x,W,H);return c;}
+    if(m==='cutouts'){
+      // Cut-outs are the one material whose parts are DISCRETE, so a fold can
+      // slice one in half. Under a signature we lay them inside the core
+      // instead, and let the symmetry replicate them whole. Lattice repeats have
+      // no core, so they keep the toroidal sheet.
+      const sig=isLattice(key)?null:sigOf(key);
+      if(sig&&sig.sig!=='o')drawCutoutsInCore(x,W,H,sig);else drawCutouts(x,W,H);
+      return c;
+    }
     x.putImageData(sampleCell(W,H),0,0);      // the photograph, and the fallback
     return c;
   }
@@ -294,8 +363,8 @@
     }
     const s=sigOf(key)||sigOf('o');
     const H=Math.round(cellW*s.aspect);
-    const src=materialCanvas(cellW,H).getContext('2d').getImageData(0,0,cellW,H);
-    const t=unfold(src.data,cellW,H,s.sig,cellW);
+    const src=materialCanvas(cellW,H,key).getContext('2d').getImageData(0,0,cellW,H);
+    const t=unfold(src.data,cellW,H,s.sig,cellW,core);
     const c=document.createElement('canvas');c.width=t.width;c.height=t.height;
     c.getContext('2d').putImageData(new ImageData(t.data,t.width,t.height),0,0);
     return c;
@@ -431,7 +500,7 @@
   // the chips are drawn at their box size, so the view and the window are part
   // of what makes a thumbnail stale, not just the crop
   const thumbKeyNow=()=>[crop.cx,crop.cy,crop.side,aspect(),material(),genSel,
-                         motifs.length,innerWidth,innerHeight].join('|');
+                         core.u,core.v,motifs.length,innerWidth,innerHeight].join('|');
   function ensureThumbs(now){
     if(!img)return;
     const key=thumbKeyNow();
@@ -738,6 +807,95 @@
       }
     }
   }
+  // ---------- cut-outs INSIDE the core ----------
+  // Folding the composed sheet slices whatever straddled the core's boundary, so
+  // a fold of cut-outs came back as halved flowers meeting their own mirror
+  // image. The fix is to place the sprites strictly INSIDE the core and let the
+  // signature replicate them: every shape survives whole, and — because the core
+  // then meets its edges in nothing but ground — the tile is exactly seamless
+  // with no edge conditioning left to do.
+  //
+  // The sprite lattice still lives in the CELL, so "across" means the same thing
+  // here as it does for a lattice repeat; the core just selects which of its
+  // points have room. Cell coordinates throughout (x ∈ [0,1], y ∈ [0,aspect]);
+  // one cell-x unit is W pixels, so a clearance in cell units is one in pixels
+  // once multiplied by W.
+  function corePlacements(sig){
+    const act=motifs.filter(m=>m.on);
+    if(!act.length)return {list:[],sc:0};
+    const A=sig.aspect,poly=sig.domain;
+    const r=rng32(seed),lay=slayout();
+    const {cells,cw,rh}=latticeCells(lay,Math.max(2,+acrossS.value));
+    const pitch=Math.min(cw,rh*A);
+    const turn=+turnS.value*Math.PI/180,L=+looseS.value/100;
+    let maxDim=1;for(const m of act)maxDim=Math.max(maxDim,Math.max(m.w,m.h));
+    // one shared scale for every shape, exactly as the toroidal sheet does — a
+    // per-shape scale normalises them all to one size and loses the size
+    // relationships the cloth has
+    const want=(+sizeS.value/100)*pitch/maxDim;
+    const cand=[];
+    for(const c of cells){
+      const m=act[((c.k%act.length)+act.length)%act.length];
+      let x=c.x,y=c.y*A,rot=turn*((c.i+c.j)&1?1:-1);
+      if(L>0){
+        x+=(r()*2-1)*L*cw*0.45;
+        y+=(r()*2-1)*L*rh*A*0.45;
+        rot+=(r()*2-1)*L*Math.PI*0.35;
+      }
+      const clear=domainClearance(poly,x,y);
+      if(clear<=0)continue;
+      // a rotated sprite is bounded by its own circumcircle, so the half-diagonal
+      // is what has to clear the boundary whatever the turn
+      cand.push({m,x,y,r:rot,fit:clear*0.94*2/Math.hypot(m.w,m.h)});
+    }
+    let sc=want,list=cand.filter(p=>p.fit>=want);
+    if(!list.length&&cand.length){
+      // nothing fits at the asked-for size: shrink to the roomiest candidate
+      // rather than showing a bare ground
+      sc=Math.max(...cand.map(p=>p.fit));
+      list=cand.filter(p=>p.fit>=sc-1e-9);
+    }
+    if(!list.length){
+      // a thin core (a p4m triangle at a coarse "across") can miss the lattice
+      // entirely — fall back to the one point furthest from every edge, which is
+      // the classic single-motif rosette anyway
+      const [bx0,by0,bx1,by1]=sig.box;
+      let best=null;
+      for(let i=1;i<24;i++)for(let j=1;j<24;j++){
+        const x=bx0+(bx1-bx0)*i/24,y=by0+(by1-by0)*j/24;
+        const cl=domainClearance(poly,x,y);
+        if(cl>0&&(!best||cl>best.cl))best={x,y,cl};
+      }
+      if(!best)return {list:[],sc:0};
+      const m=act[0];
+      sc=Math.min(want,best.cl*0.94*2/Math.hypot(m.w,m.h));
+      list=[{m,x:best.x,y:best.y,r:0}];
+    }
+    return {list,sc};
+  }
+  function drawCutoutsInCore(ctx,W,H,sig){
+    ctx.fillStyle=groundIn.value;ctx.fillRect(0,0,W,H);
+    ctx.imageSmoothingQuality='high';
+    const {list,sc}=corePlacements(sig);
+    if(!list.length)return;
+    // Where prepDomain will cut its window out of this sheet. A core point
+    // (cx,cy) has to land at the same place the fold will look for it, so this
+    // mirrors coreOrigin exactly — get it wrong and the shapes drift out of the
+    // core the moment the core is dragged.
+    const A=sig.aspect,[bx0,by0,bx1,by1]=sig.box;
+    const dw=Math.max(2,Math.round((bx1-bx0)*W)),dh=Math.max(2,Math.round((by1-by0)/A*H));
+    const [ox,oy]=coreOrigin(W,H,dw,dh,core);
+    const kx=W,ky=H/A;
+    for(const p of list){
+      const w=p.m.w*sc*W,h=p.m.h*sc*W;
+      ctx.save();
+      ctx.translate(ox+(p.x-bx0)*kx,oy+(p.y-by0)*ky);
+      ctx.rotate(p.r);
+      ctx.drawImage(p.m.cv,-w/2,-h/2,w,h);
+      ctx.restore();
+    }
+  }
+
   // re-extract only when the crop/lift actually changed; debounced so crop drags stay smooth
   function ensureMotifs(){
     const key=[crop.cx,crop.cy,crop.side,keyTol.value,material()==='cutouts'].join('|');
@@ -814,17 +972,17 @@
       ctx.setLineDash([]);
     }
   }
-  // ---------- stage strip: the piece → the tile you save ----------
-  // The two things the centre does NOT already show: the irreducible piece the
-  // repeat is built from, and the single tile that is the export. (Scatter and
-  // the AI result have no fundamental domain, so the piece stage is hidden.)
-  const pieceTmp=document.createElement('canvas');
+  // ---------- stage strip: the core → the tile you save ----------
+  // The two things the centre does NOT already show: the core the repeat is
+  // built from, and the single tile that is the export. (A lattice repeat has no
+  // core, so that stage is hidden.)
+  const coreTmp=document.createElement('canvas');
   const fitBox=(cw,ch,w,h)=>{const s=Math.min(cw/w,ch/h);const dw=w*s,dh=h*s;return{dw,dh,ox:(cw-dw)/2,oy:(ch-dh)/2};};
   function drawStages(){
-    const showPiece=!!img&&!isLattice(repeatOf());
-    stagePieceFig.classList.toggle('hidden',!showPiece);
-    stageArrow1.classList.toggle('hidden',!showPiece);
-    if(showPiece)drawPiece(stagePiece);
+    const showCore=!!img&&!isLattice(repeatOf());
+    stageCoreFig.classList.toggle('hidden',!showCore);
+    stageArrow1.classList.toggle('hidden',!showCore);
+    if(showCore)drawCore(stageCore);
     drawTileStage(stageTile);
   }
   function drawTileStage(cv){
@@ -833,26 +991,26 @@
     const f=fitBox(cv.width,cv.height,master.width,master.height);
     ctx.drawImage(master,f.ox,f.oy,f.dw,f.dh);
   }
-  // Render just the fundamental domain, clipped to its true polygon shape, so
-  // she sees the exact bit of her photo the pattern is built from.
-  function drawPiece(cv){
+  // Render just the core, clipped to its true polygon shape, so she sees the
+  // exact bit of her photo the pattern is built from.
+  function drawCore(cv){
     const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
     const sig=curSig();if(!sig)return;
     const W=180,H=Math.round(W*sig.aspect);
-    // from the MATERIAL, not the photo — the piece must be the piece of whatever
+    // from the MATERIAL, not the photo — the core must be the core of whatever
     // is actually being folded
     const src=materialCanvas(W,H).getContext('2d').getImageData(0,0,W,H);
-    const {D,dw,dh}=prepDomain(src.data,W,H,sig);
+    const {D,dw,dh}=prepDomain(src.data,W,H,sig,core);
     const u=new Uint8ClampedArray(D.length);for(let i=0;i<D.length;i++)u[i]=D[i];
-    pieceTmp.width=dw;pieceTmp.height=dh;
-    pieceTmp.getContext('2d').putImageData(new ImageData(u,dw,dh),0,0);
+    coreTmp.width=dw;coreTmp.height=dh;
+    coreTmp.getContext('2d').putImageData(new ImageData(u,dw,dh),0,0);
     const [bx0,by0,bx1,by1]=sig.box,bw=bx1-bx0,bh=by1-by0;
     const f=fitBox(cv.width,cv.height,dw,dh);
     const path=()=>{ctx.beginPath();sig.domain.forEach(([px,py],k)=>{
       const x=f.ox+(px-bx0)/bw*f.dw,y=f.oy+(py-by0)/bh*f.dh;
       k?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();};
     ctx.save();path();ctx.clip();
-    ctx.imageSmoothingQuality='high';ctx.drawImage(pieceTmp,f.ox,f.oy,f.dw,f.dh);
+    ctx.imageSmoothingQuality='high';ctx.drawImage(coreTmp,f.ox,f.oy,f.dw,f.dh);
     ctx.restore();
     path();ctx.strokeStyle='rgba(51,81,126,.45)';ctx.lineWidth=1;ctx.stroke();
   }

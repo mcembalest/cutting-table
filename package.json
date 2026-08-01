@@ -6,6 +6,8 @@
   "description": "Seamless fabric tile maker: crop a photo, unfold it through any of the 17 plane symmetries, export for print.",
   "scripts": {
     "test": "node test_images/orbifold.test.mjs",
+    "test:ui": "node ui-smoke.mjs",
+    "test:a11y": "node a11y-audit.mjs",
     "build:site": "mkdir -p public && cp index.html style.css orbifold.js app.js public/",
     "deploy": "npm run build:site && wrangler deploy"
   },

@@ -81,3 +81,11 @@ Consequence that reshapes the whole design:
 
 AI editing ("nano banana") slots in later as "edit the piece before it unfolds"
 — see the roadmap at the end of `03`. We nail the non-AI patterns first.
+
+---
+
+**2026-07-27 — read `04-one-toolkit.md` next.** The three pillars above shipped as
+three *tabs* (Generate / Symmetry / Motifs), which is a drift from "one controller
+among several": each tab welds one material to one arrangement, and ten of the
+fifteen combinations became unreachable. `04` interrogates the split and proposes
+the two-axis model, with a proof render at `proof5/matrix.png`.

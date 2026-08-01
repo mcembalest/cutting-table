@@ -1,12 +1,12 @@
 # TODO / parked ideas
 
-## Edit the kaleidoscope (future, maybe)
+## Edit the core (future, maybe)
 
-The app is a **pattern editor**: it unfolds one irreducible unit (the
-fundamental domain — CBGS call it the kaleidoscope) into a repeat. The natural
-place for an AI image editor is **before** the unfold: edit the irreducible
-unit itself (clean it up, extend motifs to the domain edges, restyle), then let
-the engine do the repeating. The old AI layer instead healed seams *after*
+The app is a **pattern editor**: it unfolds one irreducible unit — **the core**
+(the fundamental domain; CBGS call it the kaleidoscope) — into a repeat. The
+natural place for an AI image editor is **before** the unfold: edit the core
+itself (clean it up, extend motifs to its edges, restyle), then let the engine
+do the repeating. The old AI layer instead healed seams *after*
 tiling — removed 2026-07-23 (it only ever served Plain repeat, and the orbifold
 engine made the other 16 signatures seamless without it).
 
@@ -105,15 +105,52 @@ Container class with sleepAfter, GEMINI_API_KEY as a Worker secret injected
 into the container env, and a same-origin check on /refine. See git-less
 history: worker/index.ts + Dockerfile as of 2026-07-22.
 
+## Cut-outs: fold them back into the one path
+
+Removed from the UI 2026-07-31 with the material axis, when the app became ONE
+path (photo → crop → redraw → core → repeat). The code is not in app.js any
+more; it is at `git show core-axis:app.js` — `extractMotifs`, `latticeCells`,
+`computePlacements`, `drawCutouts`, `corePlacements`, `drawCutoutsInCore`, plus
+the `#cutoutSettings` markup and `.laychip`/`.motifstrip` CSS at that revision.
+Everything it learned is worth keeping:
+
+- Cut-outs must be MOTIFS, not the garment. `extractMotifs` rejects components
+  too small to print, larger than a third of the crop, or spanning >85% of it —
+  otherwise a photo of a dress on a pale background keys out as ONE blob and the
+  print becomes repeated dress silhouettes.
+- Every cut-out shares ONE scale factor. Scaling each shape to fill its own cell
+  normalised them all to one size, so the smallest was upscaled hardest — that
+  was the "cheap, low-res" look, and the print lost the size relationships the
+  cloth has.
+- Colour decontamination: an edge pixel is a blend of the motif and the ground it
+  was photographed on, so composite it onto a NEW ground and the old one shows as
+  a halo. Solve the blend back out.
+- Placing sprites strictly INSIDE the core and letting the signature replicate
+  them beats folding a composed sheet (which slices whatever straddled the
+  boundary) — and it makes the tile exactly seamless, because the core then meets
+  its edges in nothing but ground.
+
+**What the better version has to do to earn its way back:** not be a second
+material. The obvious shape is a step between the redraw and the repeat — lift
+shapes off the REDRAWN cloth, which is flat and clean and keys out far better
+than a photograph ever did, and set them on a ground. That keeps one path.
+
 ## Other parked ideas
-- Scatter under any symmetry: place motifs inside the fundamental domain and
-  let the signature replicate them (Scatter currently only does plain tossing).
-- Min-cut / jagged seam for Plain repeat on photos (the professional answer for
-  organic seamless tiling of asymmetric material).
-- A better word than "kaleidoscope" for the irreducible unit, pending the
-  user's coinage. ("orbifold" = the piece with its edges glued up; "fundamental
-  domain" = the flat cut-out. The stage strip labels it plainly: "the piece".)
-- Movable piece: let the user drag the fundamental domain WITHIN the crop to
-  choose which part of the photo is irreducible (today prepDomain locks it to the
-  crop centre). Offered alongside the piece→tile→print strip; strip shipped, this
-  control deferred.
+- ~~Min-cut / jagged seam for Plain repeat on photos~~ — **done 2026-07-27**, it
+  is the "Plain" repeat (`seamlessCell`).
+- ~~Cut-outs under any symmetry~~ — **done 2026-07-31**. `drawCutoutsInCore`
+  lays the sprites strictly INSIDE the core and lets the signature replicate
+  them, so nothing is sliced; because the core then meets its edges in nothing
+  but ground, those tiles are exactly seamless with no conditioning left to do
+  (`cutouts × **` and `cutouts × 442` went to a wrap jump of 0). Lattice repeats
+  keep the toroidal sheet. Renders in `design/proof6/`.
+- ~~A better word than "kaleidoscope" for the irreducible unit~~ — **the core**
+  (user's coinage, 2026-07-31). "orbifold" = the core with its edges glued up;
+  "fundamental domain" = the flat cut-out. Engine comments still say fundamental
+  domain, which is correct there; everything user-facing says core.
+- ~~Movable core~~ — **done 2026-07-31**. `prepDomain(…, anchor)` takes the
+  core's position as a fraction of the slack, so the same anchor means the same
+  thing for every signature. Dragging inside the core's outline in the crop moves
+  it; anywhere else still moves the crop, and the arrow keys nudge whichever was
+  last taken hold of. Same crop, very different print — see
+  `design/proof6/core-centred.png` vs `core-moved.png`.

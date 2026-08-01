@@ -64,6 +64,29 @@ for (const s of SIGNATURES) {
   s.box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
+// Distance from a cell-coordinate point to the domain boundary — positive
+// inside, negative outside. Every domain is convex, so this is just the smallest
+// signed distance to any edge line. Used to place cut-out sprites strictly
+// INSIDE the domain, where the fold replicates them whole instead of slicing
+// whatever straddled the boundary.
+function domainClearance(poly, x, y) {
+  let orient = 0;
+  for (let k = 0; k < poly.length; k++) {
+    const a = poly[k], b = poly[(k + 1) % poly.length];
+    orient += a[0] * b[1] - b[0] * a[1];
+  }
+  const o = orient > 0 ? 1 : -1;
+  let best = Infinity;
+  for (let k = 0; k < poly.length; k++) {
+    const a = poly[k], b = poly[(k + 1) % poly.length];
+    const ex = b[0] - a[0], ey = b[1] - a[1];
+    const len = Math.hypot(ex, ey) || 1e-9;
+    const d = ((ex * (y - a[1]) - ey * (x - a[0])) * o) / len;
+    if (d < best) best = d;
+  }
+  return best;
+}
+
 // ---------- folds: cell point → fundamental-domain point (in place) ----------
 // Each fold is invariant under the signature's full symmetry group, so the
 // sampled tile carries that symmetry exactly and wraps under both lattice
@@ -466,15 +489,33 @@ function cond3s3(D, dw, dh, rect) {
   conditionPoly(D, dw, dh, rect, [Av, Bv, Cv, Dv], [d0, d1, d2, d3]);
 }
 
+// Where the domain's bounding box sits inside the crop, as a fraction of the
+// slack in each axis: 0 = flush left/top, 0.5 = centred, 1 = flush right/bottom.
+// Centred is the default because people frame the subject in the middle; the UI
+// lets her drag it off centre to choose which part of the photo is irreducible.
+// Expressed as a fraction of the slack rather than in pixels so the same anchor
+// means the same thing for every signature, whose domains differ in size.
+const CORE_CENTRE = { u: 0.5, v: 0.5 };
+// Top-left pixel of the extraction window for a domain of dw×dh in a sw×sh crop.
+function coreOrigin(sw, sh, dw, dh, anchor) {
+  const a = anchor || CORE_CENTRE;
+  const cl = (t, m) => (t < 0 ? 0 : t > m ? m : t);
+  return [cl(Math.round((sw - dw) * a.u), sw - dw),
+          cl(Math.round((sh - dh) * a.v), sh - dh)];
+}
+
 // Prepare the sampled image for a signature: cut the domain's bounding box out
-// of the CENTRE of the crop (people frame the subject in the middle) and apply
-// the signature's edge conditioning. rect is the fold-coordinate window the
-// extracted pixels stand in for.
-function prepDomain(src, sw, sh, sig) {
+// of the crop at `anchor` (centre by default) and apply the signature's edge
+// conditioning. rect is the fold-coordinate window the extracted pixels stand in
+// for — it follows the domain's own window, NOT where the pixels came from, so
+// moving the anchor changes which part of the photo is irreducible without
+// disturbing the fold.
+function prepDomain(src, sw, sh, sig, anchor) {
   const A = sig.aspect, [bx0, by0, bx1, by1] = sig.box;
   const dw = Math.max(2, Math.round((bx1 - bx0) * sw));
   const dh = Math.max(2, Math.round((by1 - by0) / A * sh));
-  const D = extract(src, sw, (sw - dw) >> 1, (sh - dh) >> 1, dw, dh);
+  const [ox, oy] = coreOrigin(sw, sh, dw, dh, anchor);
+  const D = extract(src, sw, ox, oy, dw, dh);
   const rect = [bx0, by0, bx0 + dw / sw, by0 + dh / sh * A];
   switch (sig.sig) {
     case 'o':    conditionO(D, dw, dh); break;
@@ -514,12 +555,12 @@ function bilinear(D, dw, dh, x, y, out, o) {
 // should match the signature's) into one repeat tile of width outW.
 // Returns { data, width, height } — height is outW·aspect (√3-taller for the
 // hexagonal groups).
-function unfold(src, sw, sh, sigName, outW) {
+function unfold(src, sw, sh, sigName, outW, anchor) {
   const sig = bySig[sigName];
   if (!sig) throw new Error('unknown signature: ' + sigName);
   const A = sig.aspect;
   const W = outW, H = Math.round(outW * A);
-  const { D, dw, dh, rect } = prepDomain(src, sw, sh, sig);
+  const { D, dw, dh, rect } = prepDomain(src, sw, sh, sig, anchor);
   const [rx0, ry0, rx1, ry1] = rect;
   const kx = dw / (rx1 - rx0), ky = dh / (ry1 - ry0);
   const fold = FOLDS[sig.sig];

@@ -12,27 +12,41 @@
   <header class="masthead">
     <div class="nameplate">
       <span class="plate-mark" aria-hidden="true"></span>
-      <span class="plate-name">CUTTING</span>
-      <span class="plate-model">TABLE</span>
+      <span class="plate-name">Cutting</span>
+      <span class="plate-model">Table</span>
     </div>
-    <p class="masthead-note">source → tile → fabric</p>
   </header>
 
   <main class="bench" id="workspace">
 
-    <!-- SOURCE: always stays beside the live result -->
-    <section class="rail source-pane" aria-label="Source and crop">
-      <div class="block">
-        <p class="label">Image</p>
+    <!-- ONE PATH, TWO STEPS. The left rail is a single canvas doing one job at a
+         time, because the confusing version showed the crop of the ORIGINAL
+         photo while the result came from the redraw — two pictures, one of them
+         no longer in use, and no way to tell which was which.
+         Step 1 chooses what the model redraws. Step 2 places the core on what it
+         drew back. "Redraw again" goes back to step 1. -->
+    <section class="rail source-pane" aria-label="Cloth and core">
+      <!-- the drop box is setup only; once a photo is in, it gives its whole
+           block back to step 1 and "Change photo" takes over -->
+      <div class="block" id="imgBlock">
         <label class="drop" id="drop">
           <input type="file" id="file" accept="image/png,image/jpeg" hidden>
           <span id="dropLabel">Drop a PNG or JPEG, or click to choose</span>
         </label>
       </div>
 
-      <div class="block" id="cropWrap" hidden>
-        <p class="label">Crop</p>
-        <div class="cropframe"><canvas id="crop"></canvas></div>
+      <!-- STEP 1 — the cloth: choose what the model redraws -->
+      <div class="block" id="clothBlock" hidden>
+        <div class="labelrow">
+          <p class="label">Step 1 · Your cloth</p>
+          <!-- only once there is a redraw to go back TO: without it, "Redraw
+               again" was a one-way door and changing your mind cost a redraw -->
+          <button type="button" id="backToCore" class="ghost tiny" hidden>Back to the core</button>
+          <button type="button" id="changePhoto" class="ghost tiny">Change photo</button>
+        </div>
+        <p class="hint">Put the box over a patch of the fabric — the pattern, not the whole garment.</p>
+        <div class="cropframe"><canvas id="crop" tabindex="0"
+             aria-label="Crop box — drag it, or nudge it with the arrow keys"></canvas></div>
         <div class="field">
           <label for="cropSize">size</label>
           <input type="range" id="cropSize" min="10" max="100" value="82">
@@ -42,19 +56,41 @@
           <button type="button" id="autoTrim" class="ghost">Auto-trim</button>
           <button type="button" id="resetCrop" class="ghost">Reset</button>
         </div>
+        <div class="field">
+          <label for="strength">amount</label>
+          <input type="range" id="strength" min="0" max="100" value="30">
+          <output id="strengthVal">subtle</output>
+        </div>
+        <button type="button" class="solid genbtn" id="genBtn">Redraw this cloth</button>
+        <p class="genstatus" id="genStatus">The model draws your fabric flat and clean. About 20 seconds.</p>
+      </div>
+
+      <!-- STEP 2 — the core: what the repeat is actually built from. This canvas
+           shows the REDRAWN cloth, never the photograph, so the outline is
+           always on the image it belongs to. -->
+      <div class="block" id="coreBlock" hidden>
+        <div class="labelrow">
+          <p class="label">Step 2 · The core</p>
+          <button type="button" id="redrawAgain" class="ghost tiny">Redraw again</button>
+        </div>
+        <p class="hint" id="coreHint">Everything is built from the outlined part. Drag it to choose.</p>
+        <div class="cropframe"><canvas id="coreCanvas" tabindex="0"
+             aria-label="The core — drag it over the redrawn cloth, or nudge it with the arrow keys"></canvas></div>
+        <div class="btnrow">
+          <button type="button" id="centreCore" class="ghost">Centre the core</button>
+        </div>
+        <p class="label sub">Your redraws</p>
+        <div class="genresults" id="genResults" aria-label="Redraws — pick one"></div>
       </div>
     </section>
 
-    <!-- THE BOLT: live result stays in view while the source frame moves -->
+    <!-- THE BOLT: live result -->
     <section class="bolt" id="bolt" aria-label="Live pattern result">
       <div class="bolt-head">
         <div>
           <p class="label">Live result</p>
           <p class="result-name" id="resultName">Waiting for an image</p>
-        </div>
-        <div class="readout" id="matchReadout">
-          <span class="dot" id="matchDot"></span>
-          <span class="readout-label" id="matchLabel">no image</span>
+          <p class="result-note" id="resultNote"></p>
         </div>
       </div>
 
@@ -66,9 +102,18 @@
           <circle cx="48.5" cy="48.5" r="3" fill="var(--thread)"/>
         </svg>
         <h2>Start with a photo of your fabric</h2>
-        <p>Move the crop over the source, choose a method, and see the print update beside it.</p>
+        <p>Crop to a patch of the pattern, let the model redraw it clean, then pick a repeat.</p>
         <button type="button" class="solid welcome-btn" id="welcomeBtn">Choose a photo</button>
         <p class="welcome-hint">or drop it anywhere here</p>
+      </div>
+
+      <!-- waiting state: a photo is in, but nothing has been redrawn yet, so
+           there is no print to show. Saying so beats showing a repeat of the
+           photograph and letting her think that is the result. -->
+      <div class="welcome" id="awaiting" hidden>
+        <canvas id="awaitShot" class="awaitshot" aria-hidden="true"></canvas>
+        <h2>Redraw the cloth to make a print</h2>
+        <p>The model draws your crop flat and clean. Repeats appear once it is back.</p>
       </div>
 
       <div class="frame" id="frame" hidden>
@@ -90,121 +135,60 @@
           <input type="checkbox" id="seams">
           <span>show seams</span>
         </label>
+        <!-- every value that decided this image, as JSON, so a saved file can be
+             matched to what made it -->
+        <button type="button" id="copySettings" class="ghost"
+                title="Copy every setting behind this image as JSON">Copy settings</button>
       </div>
 
-      <!-- the piece she picks → one folded tile → the printed cloth -->
-      <div class="stages" id="stages" hidden aria-label="From your piece to the printed cloth">
-        <figure class="stage" id="stagePieceFig">
-          <canvas id="stagePiece" width="128" height="128"></canvas>
-          <figcaption>the piece</figcaption>
+      <!-- the core → the one tile that gets exported. (There was a third stage
+           showing the tile repeated; the hero above IS that, at eight times the
+           size, so it only added a thing to look at.) -->
+      <div class="stages" id="stages" hidden aria-label="From the core to the exported tile">
+        <figure class="stage" id="stageCoreFig">
+          <canvas id="stageCore" width="128" height="128"></canvas>
+          <figcaption>the core it is built from</figcaption>
         </figure>
         <span class="stagearrow" id="stageArrow1" aria-hidden="true">→</span>
         <figure class="stage">
           <canvas id="stageTile" width="128" height="128"></canvas>
-          <figcaption>one tile</figcaption>
-        </figure>
-        <span class="stagearrow" aria-hidden="true">→</span>
-        <figure class="stage">
-          <canvas id="stageFabric" width="128" height="128"></canvas>
-          <figcaption>the print</figcaption>
+          <figcaption>the tile you save</figcaption>
         </figure>
       </div>
     </section>
 
-    <!-- METHOD + OUTPUT: one method panel at a time -->
-    <aside class="control-pane" id="controlPane" aria-label="Pattern and output controls" hidden>
-      <div class="block mode-switch" id="modeTabs" hidden>
-        <p class="label">Method</p>
-        <div class="mode-tabs" role="tablist" aria-label="Pattern method">
-          <button type="button" class="mode-tab active" data-control-view="generate" role="tab" aria-selected="true">Generate</button>
-          <button type="button" class="mode-tab" data-control-view="symmetry" role="tab" aria-selected="false">Symmetry</button>
-          <button type="button" class="mode-tab" data-control-view="scatter" role="tab" aria-selected="false">Scatter</button>
-        </div>
-      </div>
-
-      <div class="control-stage">
-      <div class="block" id="genBlock" hidden>
-        <p class="label">Generate a clean print</p>
-        <div class="choices row" id="layoutRow">
-          <label class="choice slim"><input type="radio" name="layout" value="allover" checked><span class="choice-body"><b>All-over</b></span></label>
-          <label class="choice slim"><input type="radio" name="layout" value="damask"><span class="choice-body"><b>Damask</b></span></label>
-          <label class="choice slim"><input type="radio" name="layout" value="hexagon"><span class="choice-body"><b>Hexagon</b></span></label>
-          <label class="choice slim"><input type="radio" name="layout" value="triangle"><span class="choice-body"><b>Triangle</b></span></label>
-        </div>
-        <div class="field" id="strengthField" hidden>
-          <label for="strength">structure</label>
-          <input type="range" id="strength" min="0" max="100" value="30">
-          <output id="strengthVal">subtle</output>
-        </div>
-        <button type="button" class="solid genbtn" id="genBtn">Generate clean pattern</button>
-        <p class="genstatus" id="genStatus">Redraws your fabric as a clean, seamless print — no drape, no blur. Generate a few and pick your favourite.</p>
-        <div class="genresults" id="genResults" hidden aria-label="Generated patterns — pick one"></div>
-      </div>
-
-      <div class="block" id="methodBlock" hidden>
-        <p class="label">Symmetry rhythm</p>
+    <!-- STEP 3 — the repeat, and the file. Hidden until there is a redraw to
+         repeat: an empty picker invites a choice that cannot be made yet. -->
+    <aside class="control-pane" id="controlPane" aria-label="Repeat and output controls" hidden>
+      <div class="block" id="methodBlock">
+        <p class="label">Step 3 · Repeat</p>
         <div class="sigrid" id="sigrid"></div>
       </div>
 
-      <div class="block" id="scatterBlock" hidden>
-        <input type="radio" name="method" value="scatter" id="scatterMethod" hidden>
-        <p class="label" id="motifLabel">Motifs</p>
-        <div class="field">
-          <label for="keyTol">lift</label>
-          <input type="range" id="keyTol" min="12" max="90" value="42">
-          <output id="keyTolVal">42</output>
-        </div>
-        <div class="motifstrip" id="motifStrip"></div>
-        <div class="field">
-          <label for="ground">ground</label>
-          <input type="color" id="ground" value="#f2ede4">
-          <button type="button" id="groundReset" class="ghost tiny">from photo</button>
-        </div>
-        <div class="choices row">
-          <label class="choice slim"><input type="radio" name="slayout" value="tossed" checked><span class="choice-body"><b>Tossed</b></span></label>
-          <label class="choice slim"><input type="radio" name="slayout" value="drop"><span class="choice-body"><b>Half-drop</b></span></label>
-        </div>
-        <div class="field">
-          <label for="sizeS">size</label>
-          <input type="range" id="sizeS" min="10" max="60" value="30">
-          <output id="sizeSVal">30%</output>
-        </div>
-        <div class="field">
-          <label for="densS">density</label>
-          <input type="range" id="densS" min="3" max="48" value="14">
-          <output id="densSVal">14</output>
-        </div>
-        <div class="field">
-          <label for="spinS">spin</label>
-          <input type="range" id="spinS" min="0" max="180" value="30">
-          <output id="spinSVal">±30°</output>
-        </div>
-        <div class="btnrow">
-          <button type="button" id="reroll" class="ghost">Shuffle</button>
-        </div>
-      </div>
-      </div>
-
-      <div class="block" id="sizeBlock" hidden>
+      <div class="block" id="sizeBlock">
         <p class="label">Print size</p>
-        <div class="field num">
-          <label for="cm">tile</label>
-          <input type="number" id="cm" value="20" min="1" step="1">
-          <span class="suffix">cm wide</span>
-        </div>
-        <div class="field num">
-          <label for="dpi">detail</label>
-          <input type="number" id="dpi" value="300" min="72" step="1">
-          <span class="suffix">DPI</span>
+        <div class="nums">
+          <div class="field num">
+            <label for="cm">tile</label>
+            <input type="number" id="cm" value="20" min="1" step="1">
+            <span class="suffix">cm wide</span>
+          </div>
+          <div class="field num">
+            <label for="dpi">detail</label>
+            <input type="number" id="dpi" value="300" min="72" step="1">
+            <span class="suffix">DPI</span>
+          </div>
         </div>
         <p class="export" id="exportLine"></p>
+        <p class="exportwarn" id="exportWarn" hidden></p>
+        <!-- the two files answer different questions; say which is which -->
         <div class="savegroup">
-          <span class="savelabel">one tile</span>
+          <span class="savelabel">One tile<em>for the printer</em></span>
           <button type="button" id="dlTilePng" class="solid" disabled>PNG</button>
           <button type="button" id="dlTileJpg" class="solid" disabled>JPEG</button>
         </div>
         <div class="savegroup">
-          <span class="savelabel">repeated</span>
+          <span class="savelabel">Repeated<em>to show someone</em></span>
           <button type="button" id="dlRepPng" class="solid" disabled>PNG</button>
           <button type="button" id="dlRepJpg" class="solid" disabled>JPEG</button>
         </div>
@@ -213,7 +197,6 @@
   </main>
 
   <canvas id="master" hidden></canvas>
-  <canvas id="work" hidden></canvas>
   <canvas id="srcDisp" hidden></canvas>
 </div>
 

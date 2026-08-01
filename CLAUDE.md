@@ -73,6 +73,21 @@ Consequences that are easy to undo by accident:
   (`drawThumbs` returns whether it drew). Banking the key unconditionally left
   all 19 chips blank on the first redraw, because the forced redraw fires while
   the repeat pane is still hidden. `npm run test:ui` now fails on a blank chip.
+- **The print size is fitted to the redraw when the first one lands**, and left
+  alone once she has set it herself (`sizeTouched`). The model returns 1024px and
+  the min-cut takes its overlap out of that, so ~7cm at 300dpi is the honest
+  ceiling — the old 20cm default could never be met and the app warned every time
+  it was opened. `maxCrispCm` is the one source of truth for the warning, the
+  "Fit to detail" button and `quality.maxCrispCm`. Note that a half-drop tile is
+  two cells across (`cellsAcross`) and so may be twice as wide.
+- Magnification is the SAME for every repeat — `exportPx / (srcPx × cellsAcross)`.
+  A fold's domain is smaller but it is shown across proportionally fewer output
+  pixels, so folds are NOT softer than plain; do not "fix" that non-problem.
+- `clothCanvas` TILES the square redraw into a non-square cell rather than
+  stretching it. The six hexagonal signatures want a cell √3 taller than it is
+  wide, and stretching made every motif 1.73× taller — a distortion of the
+  artwork, not just a resampling. Tiling has to use `genTile` even where the tier
+  rule prefers raw, because only that one wraps.
 - **Copy settings** (`currentSettings`) dumps every value behind the current
   image as JSON, so a saved PNG can be matched to what made it. `quality
   .undersample` is the number to read first when a print comes back soft.

@@ -120,6 +120,36 @@ const chips = await page.evaluate(() => {
 (chips.total >= 19 && chips.blank === 0 ? ok : bad)
   .push(`repeat chips painted on arrival: ${chips.total - chips.blank}/${chips.total}`);
 
+// --- 2b. the print size is honest on arrival ------------------------------
+// The app used to ship a 20cm @ 300dpi default that a ~900px redraw could never
+// meet, so it warned the moment you opened it. A default that always warns is
+// not a default.
+const sized = await page.evaluate(() => ({
+  cm: +document.getElementById('cm').value,
+  warned: !document.getElementById('exportWarn').hidden,
+  line: document.getElementById('exportLine').textContent,
+}));
+(sized.cm > 0 && sized.cm < 20 && !sized.warned ? ok : bad)
+  .push(`print size fitted to the redraw: ${sized.cm}cm, warning=${sized.warned}`);
+
+// ...and raising it past what the pixels support must warn, with a number
+await page.fill('#cm', '40');
+await page.waitForTimeout(250);
+const over = await page.evaluate(() => ({
+  warned: !document.getElementById('exportWarn').hidden,
+  text: document.getElementById('exportWarn').textContent,
+}));
+(over.warned && /enlarged [\d.]+×/.test(over.text) && /Crisp up to/.test(over.text) ? ok : bad)
+  .push(`oversize warns with the numbers: ${JSON.stringify(over.text.slice(0, 76))}`);
+await page.click('#fitSize');
+await page.waitForTimeout(250);
+const refit = await page.evaluate(() => ({
+  cm: +document.getElementById('cm').value,
+  warned: !document.getElementById('exportWarn').hidden,
+}));
+(!refit.warned && refit.cm < 40 ? ok : bad)
+  .push(`"Fit to detail" clears it: ${refit.cm}cm, warning=${refit.warned}`);
+
 // --- 3. every repeat wraps ------------------------------------------------
 // a tile is only valid if it WRAPS: the jump across the edge must not exceed
 // the jumps the tile already makes inside itself

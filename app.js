@@ -318,7 +318,10 @@
   }
   const sigThumbs={};
   buildSigGrid();
-  [cmIn,dpiIn].forEach(el=>el.addEventListener('input',render));
+  // Once she has set a size herself, stop moving it under her.
+  let sizeTouched=false;
+  [cmIn,dpiIn].forEach(el=>el.addEventListener('input',()=>{sizeTouched=true;render();}));
+  $('fitSize').addEventListener('click',()=>{fitPrintSize();render();});
   document.querySelectorAll('input[name=method]').forEach(el=>el.addEventListener('change',render));
   genBtn.addEventListener('click',generate);
   const strengthWord=v=>v<=33?'subtle':v>=67?'strong':'medium';
@@ -364,11 +367,29 @@
     return ((s&&s.tier==='mirror')?genRaw:genTile)||genTile;
   };
   function clothCanvas(W,H,forKey){
-    const src=clothFor(forKey||repeatOf());
+    const key=forKey||repeatOf();
     const c=document.createElement('canvas');c.width=W;c.height=H;
     const x=c.getContext('2d');x.imageSmoothingQuality='high';
-    if(src)x.drawImage(src,0,0,W,H);
+    const src=clothFor(key);
+    if(!src)return c;
+    if(H<=W){x.drawImage(src,0,0,W,H);return c;}
+    // A NON-SQUARE cell — the six hexagonal signatures want one √3 times taller
+    // than it is wide. Stretching the square redraw to fill it made every motif
+    // 1.73× taller: a distortion of the artwork itself, not merely a resampling,
+    // and a matching loss of vertical detail. Tile the square at its natural
+    // scale instead. This has to use the min-cut version even where the tier
+    // rule would prefer raw art, because only that one wraps — and a visible
+    // join inside the cell would be far worse than the cut it avoids.
+    const sq=genTile||src;
+    for(let y=0;y<H;y+=W)x.drawImage(sq,0,y,W,W);
     return c;
+  }
+  // Pixels of real information behind one cell — which version of the redraw a
+  // repeat actually ends up drawing from. Mirrors the two branches above.
+  function srcPxFor(key){
+    const s=sigOf(key);
+    const src=(s&&s.aspect>1)?genTile:clothFor(key);
+    return src?src.width:0;
   }
   // One seamless tile. `cellW` is the width of ONE cell; the lattice repeats
   // return a tile of two cells, which is exactly what makes them periodic — and
@@ -494,7 +515,12 @@
                                      raw.width,raw.height,0,0,raw.width,raw.height);
       genList.push({raw,cut:makeSeamless(im)});
       if(genList.length>6)genList.shift();
+      const first=genList.length===1;
       selectResult(genList.length-1);
+      // The first redraw sets an honest print size; after that she owns it. This
+      // has to come AFTER selectResult, which is what puts the pixels in place
+      // for maxCrispCm to measure.
+      if(!sizeTouched&&first){fitPrintSize();render();}
       buildResults();
       genBtn.textContent='Redraw again';
       genStatus.className='genstatus';genStatus.textContent=GEN_HINT;
@@ -676,14 +702,35 @@
     rulerTop.innerHTML=labels(cm);rulerLeft.innerHTML=labels(cm*a);
   }
   function targetPx(){const cm=parseFloat(cmIn.value)||1,dpi=parseFloat(dpiIn.value)||300;return Math.round(cm/2.54*dpi);}
+  // How wide ONE cell of the exported tile is. A half-drop tile is two cells
+  // across, so it may be twice as wide before it starts enlarging.
+  const cellsAcross=()=>repeatOf()==='drop'?2:1;
+  // The largest tile this redraw prints without being enlarged, at the chosen
+  // DPI. The model returns 1024px and the min-cut takes its overlap out of that,
+  // so this is around 7cm at 300dpi — the default of 20cm could never be met,
+  // which is why the app used to warn every single time it was opened.
+  function maxCrispCm(){
+    const sp=srcPxFor(repeatOf()),dpi=parseFloat(dpiIn.value)||300;
+    return sp?sp*cellsAcross()/dpi*2.54:0;
+  }
+  function fitPrintSize(){
+    const m=maxCrispCm();
+    if(!m)return;
+    // whole centimetres, and never below 1
+    cmIn.value=Math.max(1,Math.floor(m));
+  }
   function updateExport(){
     const px=targetPx(),a=master.height/master.width||1,py=Math.round(px*a);
-    const sp=genTile?genTile.width:0;          // pixels the redraw actually has
+    const sp=srcPxFor(repeatOf());
     const size=a===1?`${cmIn.value}cm`:`${cmIn.value} × ${(cmIn.value*a).toFixed(1)}cm`;
     exportLine.textContent=`${px} × ${py} px  ·  ${size} @ ${dpiIn.value}dpi`;
-    const under=px>sp*1.25;
+    const m=maxCrispCm();
+    const under=px>sp*cellsAcross()*1.02;
     exportWarn.hidden=!under;
-    if(under)exportWarn.textContent=`The redraw has ${sp}px — lower the tile size or DPI for a crisp print.`;
+    // say the number she can act on, not just that something is wrong
+    if(under)exportWarn.textContent=
+      `The redraw has ${sp}px, so this is enlarged ${(px/(sp*cellsAcross())).toFixed(1)}×. `+
+      `Crisp up to ${m.toFixed(1)}cm at ${dpiIn.value}dpi — press “Fit to detail”.`;
   }
 
   // ---------- settings dump ----------
@@ -697,7 +744,7 @@
   function currentSettings(){
     const rep=repeatOf(),sig=curSig();
     const px=targetPx(),a=master.height/master.width||1;
-    const srcPx=genTile?genTile.width:0;
+    const srcPx=srcPxFor(rep);
     return {
       savedAt:new Date().toISOString(),
       source:{name:imgName||null,w:img?img.naturalWidth:0,h:img?img.naturalHeight:0},
@@ -720,7 +767,8 @@
               masterPx:[master.width,master.height],
               reps:+repsIn.value,seams:seamsIn.checked},
       quality:{sourcePxForTile:srcPx,exportPx:px,
-               undersample:srcPx?+(px/srcPx).toFixed(2):null,
+               cellsAcross:cellsAcross(),maxCrispCm:+maxCrispCm().toFixed(1),
+               undersample:srcPx?+(px/(srcPx*cellsAcross())).toFixed(2):null,
                warning:exportWarn.hidden?null:exportWarn.textContent},
     };
   }

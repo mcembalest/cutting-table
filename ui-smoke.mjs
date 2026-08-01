@@ -102,6 +102,54 @@ const showsRedraw = await page.evaluate(() => {
   .push(`step 2 shows the redraw, not the photo: colour distance ${showsRedraw.d}`);
 await page.screenshot({ path: path.join(SHOT, 'step2-core.png') });
 
+// The repeat chips must be PAINTED the moment the pane appears. They used to be
+// blank until something else invalidated the thumbnail key, because the forced
+// redraw fired while the pane was still hidden and banked the key anyway.
+const chips = await page.evaluate(() => {
+  const out = { total: 0, blank: 0 };
+  for (const cv of document.querySelectorAll('#sigrid canvas')) {
+    if (!cv.offsetParent) continue;
+    out.total++;
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let mn = 255, mx = 0;
+    for (let i = 0; i < d.length; i += 4 * 31) { const l = d[i]; if (l < mn) mn = l; if (l > mx) mx = l; }
+    if (mx - mn < 8) out.blank++;
+  }
+  return out;
+});
+(chips.total >= 19 && chips.blank === 0 ? ok : bad)
+  .push(`repeat chips painted on arrival: ${chips.total - chips.blank}/${chips.total}`);
+
+// --- 2b. the print size is honest on arrival ------------------------------
+// The app used to ship a 20cm @ 300dpi default that a ~900px redraw could never
+// meet, so it warned the moment you opened it. A default that always warns is
+// not a default.
+const sized = await page.evaluate(() => ({
+  cm: +document.getElementById('cm').value,
+  warned: !document.getElementById('exportWarn').hidden,
+  line: document.getElementById('exportLine').textContent,
+}));
+(sized.cm > 0 && sized.cm < 20 && !sized.warned ? ok : bad)
+  .push(`print size fitted to the redraw: ${sized.cm}cm, warning=${sized.warned}`);
+
+// ...and raising it past what the pixels support must warn, with a number
+await page.fill('#cm', '40');
+await page.waitForTimeout(250);
+const over = await page.evaluate(() => ({
+  warned: !document.getElementById('exportWarn').hidden,
+  text: document.getElementById('exportWarn').textContent,
+}));
+(over.warned && /enlarged [\d.]+×/.test(over.text) && /Crisp up to/.test(over.text) ? ok : bad)
+  .push(`oversize warns with the numbers: ${JSON.stringify(over.text.slice(0, 76))}`);
+await page.click('#fitSize');
+await page.waitForTimeout(250);
+const refit = await page.evaluate(() => ({
+  cm: +document.getElementById('cm').value,
+  warned: !document.getElementById('exportWarn').hidden,
+}));
+(!refit.warned && refit.cm < 40 ? ok : bad)
+  .push(`"Fit to detail" clears it: ${refit.cm}cm, warning=${refit.warned}`);
+
 // --- 3. every repeat wraps ------------------------------------------------
 // a tile is only valid if it WRAPS: the jump across the edge must not exceed
 // the jumps the tile already makes inside itself
@@ -161,6 +209,32 @@ const wrapAfterMove = await wrapCheck();
   .push(`still seamless after moving the core: wrap ${wrapAfterMove.wrap} vs interior ${wrapAfterMove.interior}`);
 await page.click('#centreCore');
 await page.waitForTimeout(200);
+
+// --- 4b. the crop still drags -------------------------------------------
+// Both rail canvases share one `draggable`, so this covers the other half of it.
+// crop.cx is read back off the settings dump rather than poked at directly.
+const cropCx = async () => {
+  await page.click('#copySettings');
+  await page.waitForTimeout(180);
+  return JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).crop.cx;
+};
+await page.click('#redrawAgain');
+await page.waitForTimeout(250);
+const cxBefore = await cropCx();
+await page.evaluate(async () => {
+  const cv = document.getElementById('crop'), r = cv.getBoundingClientRect();
+  cv.dispatchEvent(new MouseEvent('mousedown',
+    { clientX: r.left + r.width * 0.5, clientY: r.top + r.height * 0.5, bubbles: true }));
+  window.dispatchEvent(new MouseEvent('mousemove',
+    { clientX: r.left + r.width * 0.28, clientY: r.top + r.height * 0.5, bubbles: true }));
+  window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  await new Promise(z => setTimeout(z, 200));
+});
+const cxAfter = await cropCx();
+(cxAfter < cxBefore - 5 ? ok : bad)
+  .push(`crop drags left: cx ${cxBefore} → ${cxAfter}`);
+await page.evaluate(() => document.querySelector('#genResults .genthumb').click());
+await page.waitForTimeout(250);
 
 // --- 5. overlap + overflow ------------------------------------------------
 async function geometry(tag) {

@@ -43,15 +43,51 @@ Consequences that are easy to undo by accident:
 - **Nothing is generated with symmetry in the prompt.** The model draws flat
   clean art; rhythm is the repeat's job. `buildPrompt` still accepts a layout,
   unused, so it is one line to restore.
-- The redraw arrives min-cut seamless (`makeSeamless` on arrival), so "Plain" is
-  just the cloth laid down — no min-cut at render time. **The min-cut must never
-  run on a photograph again**: on draped cloth there is no low-difference path,
-  so it cuts through shadow and leaves repeating vertical smears. That is the
-  single strongest argument for the redraw being the only path.
+- **The model knows nothing about tiling.** It draws a flat square of cloth and
+  stops; seamlessness is imposed here. Every redraw is kept in TWO versions —
+  `raw` (what the model drew) and `cut` (`makeSeamless`, a min-cut so it wraps
+  under translation) — and `clothFor(key)` picks between them **by tier**:
+  - `mirror` tier (`*2222 *442 *333 *632`): the fold is continuous by
+    construction and `prepDomain` conditions nothing, so a wrapping source buys
+    nothing and the min-cut was pure cost — its stitch, folded and repeated.
+    These get `raw`.
+  - `ramp` tier and the lattice repeats: conditioning has to ramp identified
+    edges into agreement, and a cell that already wraps starts far closer, so a
+    smaller correction is spread. These get `cut`.
+  Do not simplify this to fold-vs-lattice — that was tried, and it made the ramp
+  tier worse by handing it art whose opposite edges disagree completely.
+- The min-cut BLENDS across a narrow band around the seam rather than switching
+  sources at one pixel; the band is clamped strictly inside the overlap so column
+  0 stays purely the wrapped copy and column w−1 purely the original, which is
+  what makes the wrap exact. A hard switch is fine on the synthetic textures
+  quilting was invented for, but on the model's art it is a visible stitch.
+- **The min-cut must never run on a photograph**: on draped cloth there is no
+  low-difference path, so it cuts through shadow and leaves repeating vertical
+  smears. That is the single strongest argument for the redraw being the only
+  path.
 - `o` (p1) is deliberately absent from the picker: "Plain" supersedes it.
 - The save buttons ALWAYS download. Do not reintroduce `navigator.share` — desktop
   Safari and Chrome advertise `canShare` for files, so it turned the everyday
   case into a share sheet with no download in it.
+- Thumbnail caching records its key ONLY after something was actually painted
+  (`drawThumbs` returns whether it drew). Banking the key unconditionally left
+  all 19 chips blank on the first redraw, because the forced redraw fires while
+  the repeat pane is still hidden. `npm run test:ui` now fails on a blank chip.
+- **The print size is fitted to the redraw when the first one lands**, and left
+  alone once she has set it herself (`sizeTouched`). The model returns 1024px and
+  the min-cut takes its overlap out of that, so ~7cm at 300dpi is the honest
+  ceiling — the old 20cm default could never be met and the app warned every time
+  it was opened. `maxCrispCm` is the one source of truth for the warning, the
+  "Fit to detail" button and `quality.maxCrispCm`. Note that a half-drop tile is
+  two cells across (`cellsAcross`) and so may be twice as wide.
+- Magnification is the SAME for every repeat — `exportPx / (srcPx × cellsAcross)`.
+  A fold's domain is smaller but it is shown across proportionally fewer output
+  pixels, so folds are NOT softer than plain; do not "fix" that non-problem.
+- `clothCanvas` TILES the square redraw into a non-square cell rather than
+  stretching it. The six hexagonal signatures want a cell √3 taller than it is
+  wide, and stretching made every motif 1.73× taller — a distortion of the
+  artwork, not just a resampling. Tiling has to use `genTile` even where the tier
+  rule prefers raw, because only that one wraps.
 - **Copy settings** (`currentSettings`) dumps every value behind the current
   image as JSON, so a saved PNG can be matched to what made it. `quality
   .undersample` is the number to read first when a print comes back soft.

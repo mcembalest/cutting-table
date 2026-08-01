@@ -35,6 +35,7 @@
   const clothBlock=$('clothBlock'),coreBlock=$('coreBlock');
   const resultName=$('resultName'),resultNote=$('resultNote'),controlPane=$('controlPane');
   const genBtn=$('genBtn'),genStatus=$('genStatus'),genResults=$('genResults');
+  const photoThumb=$('photoThumb');
   const strengthIn=$('strength'),strengthVal=$('strengthVal');
   const TILE=512;                      // master working resolution
   const RAIL=298;                      // display width of both rail canvases
@@ -42,7 +43,10 @@
   let img=null,imgName='';
   let disp={w:0,h:0,scale:1};
   let crop={cx:0,cy:0,side:0};
-  let genTile=null,generating=false;   // the model's redraw, already made seamless
+  // Two versions of every redraw, because the two families of repeat need
+  // different things (see `clothFor`): `raw` is exactly what the model drew,
+  // `cut` is that art min-cut so it wraps under plain translation.
+  let genTile=null,genRaw=null,generating=false;
   let genList=[],genSel=-1;            // recent redraws, for pick-from-a-few
 
   // THE CORE — the irreducible piece the repeat is built from. The redrawn cloth
@@ -146,24 +150,33 @@
     const px=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
     const py=(ev.touches?ev.touches[0].clientY:ev.clientY)-r.top;
     return {x:px*(cv.width/r.width),y:py*(cv.height/r.height)};};
-  // drag the crop
-  let cropDrag=false,coff={x:0,y:0};
-  const cropStart=ev=>{ev.preventDefault();cropDrag=true;const p=evPos(cropCanvas,ev);
-    coff={x:p.x-crop.cx,y:p.y-crop.cy};};
-  const cropMove=ev=>{if(!cropDrag)return;ev.preventDefault();const p=evPos(cropCanvas,ev);
-    crop.cx=p.x-coff.x;crop.cy=p.y-coff.y;clampCrop();render();};
-  cropCanvas.addEventListener('mousedown',cropStart);
-  cropCanvas.addEventListener('touchstart',cropStart,{passive:false});
-  cropCanvas.addEventListener('touchmove',cropMove,{passive:false});
-  cropCanvas.addEventListener('touchend',()=>{cropDrag=false;});
+  // Both rail canvases drag the same way, so they share one implementation:
+  // mouse and touch, with move/up on the WINDOW so a fast drag that leaves the
+  // canvas keeps tracking. `grab` decides whether a press starts a drag at all —
+  // the core only moves when the press lands inside its outline.
+  function draggable(cv,grab,move){
+    let on=false,last={x:0,y:0};
+    const start=ev=>{const p=evPos(cv,ev);if(!grab(p))return;
+      ev.preventDefault();on=true;last=p;};
+    const drag=ev=>{if(!on)return;ev.preventDefault();
+      const p=evPos(cv,ev);move(p.x-last.x,p.y-last.y);last=p;render();};
+    const end=()=>{on=false;};
+    cv.addEventListener('mousedown',start);
+    cv.addEventListener('touchstart',start,{passive:false});
+    cv.addEventListener('touchmove',drag,{passive:false});
+    cv.addEventListener('touchend',end);
+    window.addEventListener('mousemove',drag);
+    window.addEventListener('mouseup',end);
+  }
+  draggable(cropCanvas,()=>true,(dx,dy)=>{crop.cx+=dx;crop.cy+=dy;clampCrop();});
   // Dragging is coarse — a mouse move is at best a display pixel, which is three
   // or four source pixels. Arrows nudge one display pixel, Shift ten.
   cropCanvas.addEventListener('keydown',ev=>{
-    const step=ev.shiftKey?10:1;
+    const n=ev.shiftKey?10:1;      // NB: `step` is the rail's current step
     const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[ev.key];
     if(!d)return;
     ev.preventDefault();
-    crop.cx+=d[0]*step;crop.cy+=d[1]*step;clampCrop();render();
+    crop.cx+=d[0]*n;crop.cy+=d[1]*n;clampCrop();render();
   });
   cropSizeIn.addEventListener('input',()=>{cropSizeVal.textContent=cropSizeIn.value+'%';
     crop.side=Math.min(disp.w,disp.h)*(+cropSizeIn.value/100);clampCrop();render();});
@@ -201,6 +214,7 @@
   // reproduces.
   function drawCoreView(){
     if(!genTile)return;
+    drawPhotoThumb();
     const A=curSig()?curSig().aspect:1;
     const W=RAIL,H=Math.round(RAIL*A);
     if(coreCanvas.width!==W||coreCanvas.height!==H){coreCanvas.width=W;coreCanvas.height=H;}
@@ -225,6 +239,19 @@
     path();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
     path();ctx.strokeStyle='rgba(51,81,126,.85)';ctx.lineWidth=1;ctx.stroke();
   }
+  // the crop that was actually sent, on the photograph it came from
+  function drawPhotoThumb(){
+    const cv=photoThumb.firstElementChild;if(!cv||!img)return;
+    const S=52;cv.width=S;cv.height=S;
+    const x=cv.getContext('2d');x.imageSmoothingQuality='high';
+    x.clearRect(0,0,S,S);
+    const sc=Math.min(S/disp.w,S/disp.h),dw=disp.w*sc,dh=disp.h*sc;
+    const ox=(S-dw)/2,oy=(S-dh)/2;
+    x.drawImage(srcDisp,ox,oy,dw,dh);
+    const s=crop.side*sc;
+    x.strokeStyle='rgba(255,255,255,.9)';x.lineWidth=1;
+    x.strokeRect(ox+(crop.cx-crop.side/2)*sc,oy+(crop.cy-crop.side/2)*sc,s,s);
+  }
   const inCore=p=>{
     if(!corePts)return false;
     let hit=false;
@@ -242,17 +269,8 @@
     if(su>1e-6)core.u=clamp01(core.u+dx/(RAIL*su));
     if(sv>1e-6)core.v=clamp01(core.v+dy/(RAIL*sv));
   }
-  let coreDrag=false,klast={x:0,y:0};
-  const coreStart=ev=>{if(!corePts)return;ev.preventDefault();
-    coreDrag=true;klast=evPos(coreCanvas,ev);};
-  const coreMove=ev=>{if(!coreDrag)return;ev.preventDefault();
-    const p=evPos(coreCanvas,ev);nudgeCore(p.x-klast.x,p.y-klast.y);klast=p;render();};
-  coreCanvas.addEventListener('mousedown',coreStart);
-  coreCanvas.addEventListener('touchstart',coreStart,{passive:false});
-  coreCanvas.addEventListener('touchmove',coreMove,{passive:false});
-  coreCanvas.addEventListener('touchend',()=>{coreDrag=false;});
+  draggable(coreCanvas,inCore,nudgeCore);
   coreCanvas.addEventListener('mousemove',ev=>{
-    if(coreDrag)return;
     coreCanvas.style.cursor=inCore(evPos(coreCanvas,ev))?'grab':'default';
   });
   coreCanvas.addEventListener('keydown',ev=>{
@@ -265,9 +283,7 @@
   $('centreCore').addEventListener('click',()=>{core={u:0.5,v:0.5};render();});
   $('redrawAgain').addEventListener('click',()=>{setStep('cloth');render();});
   $('backToCore').addEventListener('click',()=>{setStep('core');render();});
-  // shared pointer handlers: one listener pair for both canvases
-  window.addEventListener('mousemove',ev=>{cropMove(ev);coreMove(ev);});
-  window.addEventListener('mouseup',()=>{cropDrag=false;coreDrag=false;});
+  photoThumb.addEventListener('click',()=>{setStep('cloth');render();});
 
   // Which step the rail shows. Thumbnails are drawn at their box size, so a rail
   // that changes width would leave them stale — hence the forced redraw.
@@ -302,7 +318,10 @@
   }
   const sigThumbs={};
   buildSigGrid();
-  [cmIn,dpiIn].forEach(el=>el.addEventListener('input',render));
+  // Once she has set a size herself, stop moving it under her.
+  let sizeTouched=false;
+  [cmIn,dpiIn].forEach(el=>el.addEventListener('input',()=>{sizeTouched=true;render();}));
+  $('fitSize').addEventListener('click',()=>{fitPrintSize();render();});
   document.querySelectorAll('input[name=method]').forEach(el=>el.addEventListener('change',render));
   genBtn.addEventListener('click',generate);
   const strengthWord=v=>v<=33?'subtle':v>=67?'strong':'medium';
@@ -322,25 +341,67 @@
   };
 
   // ---------- the cloth, as a W×H sheet ----------
-  // One material now: the redrawn cloth, which arrives already min-cut seamless.
-  // Every repeat consumes it the same way.
-  function clothCanvas(W,H){
+  // WHICH version of the redraw a repeat gets, and why it matters.
+  //
+  // The model knows nothing about tiling — it draws a flat square of cloth and
+  // stops. Seamlessness is imposed here, and the two families of repeat need
+  // opposite things:
+  //
+  //  - A LATTICE repeat (plain / half-drop / brick) lays the square down as it
+  //    is, so the square itself has to wrap. That is what the min-cut buys, and
+  //    it is the only thing that needs it.
+  //  - A MIRROR-tier fold (*2222, *442, *333, *632) is bounded by mirror lines,
+  //    so the fold map is continuous BY CONSTRUCTION and `prepDomain` conditions
+  //    nothing at all. A wrapping source buys it exactly nothing, so the min-cut
+  //    was pure cost there — its stitch, folded and repeated across the print.
+  //  - A RAMP-tier fold identifies edges by translation, glide or rotation, and
+  //    conditioning ramps them into agreement. The size of that correction is
+  //    how far apart the identified edges START, and a cell that already wraps
+  //    starts much closer — so here the min-cut genuinely earns its keep. Feed it
+  //    raw art and the ramp has to spread a large correction over the whole
+  //    domain, which is its own smear.
+  //
+  // Hence the split is by TIER, not by fold-vs-lattice.
+  const clothFor=key=>{
+    const s=sigOf(key);
+    return ((s&&s.tier==='mirror')?genRaw:genTile)||genTile;
+  };
+  function clothCanvas(W,H,forKey){
+    const key=forKey||repeatOf();
     const c=document.createElement('canvas');c.width=W;c.height=H;
     const x=c.getContext('2d');x.imageSmoothingQuality='high';
-    if(genTile)x.drawImage(genTile,0,0,W,H);
+    const src=clothFor(key);
+    if(!src)return c;
+    if(H<=W){x.drawImage(src,0,0,W,H);return c;}
+    // A NON-SQUARE cell — the six hexagonal signatures want one √3 times taller
+    // than it is wide. Stretching the square redraw to fill it made every motif
+    // 1.73× taller: a distortion of the artwork itself, not merely a resampling,
+    // and a matching loss of vertical detail. Tile the square at its natural
+    // scale instead. This has to use the min-cut version even where the tier
+    // rule would prefer raw art, because only that one wraps — and a visible
+    // join inside the cell would be far worse than the cut it avoids.
+    const sq=genTile||src;
+    for(let y=0;y<H;y+=W)x.drawImage(sq,0,y,W,W);
     return c;
+  }
+  // Pixels of real information behind one cell — which version of the redraw a
+  // repeat actually ends up drawing from. Mirrors the two branches above.
+  function srcPxFor(key){
+    const s=sigOf(key);
+    const src=(s&&s.aspect>1)?genTile:clothFor(key);
+    return src?src.width:0;
   }
   // One seamless tile. `cellW` is the width of ONE cell; the lattice repeats
   // return a tile of two cells, which is exactly what makes them periodic — and
   // it still bakes down to ONE file for the printer.
   function arrangeTile(key,cellW){
     if(isLattice(key)){
-      const cell=clothCanvas(cellW,cellW);   // already wraps; the min-cut ran on arrival
+      const cell=clothCanvas(cellW,cellW,key);   // the min-cut version: it wraps
       return key==='plain'?cell:twoUp(cell,key==='drop'?'x':'y');
     }
     const s=sigOf(key)||sigOf('o');
     const H=Math.round(cellW*s.aspect);
-    const src=clothCanvas(cellW,H).getContext('2d').getImageData(0,0,cellW,H);
+    const src=clothCanvas(cellW,H,key).getContext('2d').getImageData(0,0,cellW,H);
     const t=unfold(src.data,cellW,H,s.sig,cellW,core);
     const c=document.createElement('canvas');c.width=t.width;c.height=t.height;
     c.getContext('2d').putImageData(new ImageData(t.data,t.width,t.height),0,0);
@@ -382,16 +443,43 @@
       cost[y*o+x]=err[y*o+x]+b;bk[y*o+x]=bx;}
     let bx=0,bc=1e30;for(let x=0;x<o;x++)if(cost[(n-1)*o+x]<bc){bc=cost[(n-1)*o+x];bx=x;}
     const s=new Int32Array(n);for(let y=n-1;y>=0;y--){s[y]=bx;bx=bk[y*o+bx];}return s;}
+  // Quilt the overlap along the min-cost seam — but BLEND across a narrow band
+  // instead of switching sources at one pixel. A hard switch is fine on the
+  // synthetic textures quilting was invented for; on the model's art it is a
+  // visible stitch, and folding then repeats that stitch across the whole print.
+  //
+  // The band must stay strictly inside the overlap: column 0 has to stay purely
+  // the wrapped copy and column w−1 purely the original, because their adjacency
+  // in the source is exactly what makes the tile wrap. Hence `clampSeam`.
+  const smoothT=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
   function organic(G,w,h,o){
     const GW=w+o,GH=h+o;
+    const F=Math.max(1,Math.min((o>>1)-2,Math.round(o*0.18)));
+    const clampSeam=s=>s<F+1?F+1:s>o-F-2?o-F-2:s;
     const eH=new Float32Array(GH*o);for(let y=0;y<GH;y++)for(let x=0;x<o;x++)eH[y*o+x]=sqd(G,(y*GW+x)*4,(y*GW+x+w)*4);
     const sH=seamV(eH,GH,o);const mid=new Uint8ClampedArray(w*GH*4);
-    for(let y=0;y<GH;y++)for(let x=0;x<w;x++){const src=x<o?((x<sH[y])?(y*GW+x+w):(y*GW+x)):(y*GW+x);
-      const s=src*4,di=(y*w+x)*4;mid[di]=G[s];mid[di+1]=G[s+1];mid[di+2]=G[s+2];mid[di+3]=255;}
+    for(let y=0;y<GH;y++){
+      const c=clampSeam(sH[y]);
+      for(let x=0;x<w;x++){
+        const di=(y*w+x)*4;mid[di+3]=255;
+        if(x>=o){const s=(y*GW+x)*4;mid[di]=G[s];mid[di+1]=G[s+1];mid[di+2]=G[s+2];continue;}
+        const t=smoothT((x-(c-F))/(2*F));
+        const a=(y*GW+x+w)*4,b=(y*GW+x)*4;
+        for(let k=0;k<3;k++)mid[di+k]=G[a+k]*(1-t)+G[b+k]*t;
+      }
+    }
     const eV=new Float32Array(w*o);for(let x=0;x<w;x++)for(let y=0;y<o;y++)eV[x*o+y]=sqd(mid,(y*w+x)*4,((y+h)*w+x)*4);
     const sV=seamV(eV,w,o);const T=new Uint8ClampedArray(w*h*4);
-    for(let x=0;x<w;x++)for(let y=0;y<h;y++){const sy=y<o?((y<sV[x])?(y+h):y):y;
-      const s=(sy*w+x)*4,di=(y*w+x)*4;T[di]=mid[s];T[di+1]=mid[s+1];T[di+2]=mid[s+2];T[di+3]=255;}
+    for(let x=0;x<w;x++){
+      const c=clampSeam(sV[x]);
+      for(let y=0;y<h;y++){
+        const di=(y*w+x)*4;T[di+3]=255;
+        if(y>=o){const s=(y*w+x)*4;T[di]=mid[s];T[di+1]=mid[s+1];T[di+2]=mid[s+2];continue;}
+        const t=smoothT((y-(c-F))/(2*F));
+        const a=((y+h)*w+x)*4,b=(y*w+x)*4;
+        for(let k=0;k<3;k++)T[di+k]=mid[a+k]*(1-t)+mid[b+k]*t;
+      }
+    }
     return T;}
   function makeSeamless(im){
     const side=Math.min(im.width,im.height);
@@ -421,9 +509,18 @@
       // keep the last few results so she can redraw a handful and pick
       // (generation is stochastic — the same settings give different, equally
       // valid prints)
-      genList.push(makeSeamless(im));
+      const raw=document.createElement('canvas');
+      raw.width=raw.height=Math.min(im.width,im.height);
+      raw.getContext('2d').drawImage(im,(im.width-raw.width)/2,(im.height-raw.height)/2,
+                                     raw.width,raw.height,0,0,raw.width,raw.height);
+      genList.push({raw,cut:makeSeamless(im)});
       if(genList.length>6)genList.shift();
+      const first=genList.length===1;
       selectResult(genList.length-1);
+      // The first redraw sets an honest print size; after that she owns it. This
+      // has to come AFTER selectResult, which is what puts the pixels in place
+      // for maxCrispCm to measure.
+      if(!sizeTouched&&first){fitPrintSize();render();}
       buildResults();
       genBtn.textContent='Redraw again';
       genStatus.className='genstatus';genStatus.textContent=GEN_HINT;
@@ -435,7 +532,7 @@
   // pick-from-a-few: a strip of recent redraws; clicking one makes it the cloth.
   function selectResult(i){
     if(i<0||i>=genList.length)return;
-    genSel=i;genTile=genList[i];
+    genSel=i;genTile=genList[i].cut;genRaw=genList[i].raw;
     highlightResults();setStep('core');render();
   }
   function buildResults(){
@@ -443,7 +540,7 @@
     genList.forEach((cv,i)=>{
       const b=document.createElement('button');b.type='button';b.className='genthumb';
       const t=document.createElement('canvas');t.width=t.height=52;
-      t.getContext('2d').drawImage(cv,0,0,52,52);
+      t.getContext('2d').drawImage(cv.raw,0,0,52,52);
       b.appendChild(t);
       b.title=`Redraw ${i+1}`;
       b.addEventListener('click',()=>selectResult(i));
@@ -458,21 +555,29 @@
   // ---------- thumbnails ----------
   let thumbKey='',thumbTimer=null;
   const thumbKeyNow=()=>[genSel,core.u,core.v,step,innerWidth,innerHeight].join('|');
+  // The key is recorded ONLY once something was actually drawn. Otherwise the
+  // first redraw left every chip blank: selectResult → setStep('core') forces a
+  // draw while the repeat pane is still hidden, so every canvas has no
+  // offsetParent and nothing is painted — but the key was already banked, so the
+  // render() that unhides the pane a moment later saw "nothing changed" and
+  // skipped it. The chips only appeared once something else invalidated the key.
   function ensureThumbs(now){
     if(!genTile)return;
     const key=thumbKeyNow();
     if(key===thumbKey&&!now)return;
-    thumbKey=key;
     clearTimeout(thumbTimer);
-    if(now)drawThumbs();else thumbTimer=setTimeout(drawThumbs,120);
+    const run=()=>{if(drawThumbs())thumbKey=key;};
+    if(now)run();else thumbTimer=setTimeout(run,120);
   }
   window.addEventListener('resize',()=>ensureThumbs());
   function drawThumbs(){
-    if(!genTile)return;
+    if(!genTile)return false;
+    let drew=false;
     for(const key in sigThumbs){
       const cv=sigThumbs[key];if(!cv||!cv.offsetParent)continue;
-      thumbInto(cv,key);
+      thumbInto(cv,key);drew=true;
     }
+    return drew;
   }
   // One thumbnail: arrange the cloth through `key`, then TILE the result across
   // the chip at the chip's own shape. Cover-fitting a single tile cropped away
@@ -597,14 +702,35 @@
     rulerTop.innerHTML=labels(cm);rulerLeft.innerHTML=labels(cm*a);
   }
   function targetPx(){const cm=parseFloat(cmIn.value)||1,dpi=parseFloat(dpiIn.value)||300;return Math.round(cm/2.54*dpi);}
+  // How wide ONE cell of the exported tile is. A half-drop tile is two cells
+  // across, so it may be twice as wide before it starts enlarging.
+  const cellsAcross=()=>repeatOf()==='drop'?2:1;
+  // The largest tile this redraw prints without being enlarged, at the chosen
+  // DPI. The model returns 1024px and the min-cut takes its overlap out of that,
+  // so this is around 7cm at 300dpi — the default of 20cm could never be met,
+  // which is why the app used to warn every single time it was opened.
+  function maxCrispCm(){
+    const sp=srcPxFor(repeatOf()),dpi=parseFloat(dpiIn.value)||300;
+    return sp?sp*cellsAcross()/dpi*2.54:0;
+  }
+  function fitPrintSize(){
+    const m=maxCrispCm();
+    if(!m)return;
+    // whole centimetres, and never below 1
+    cmIn.value=Math.max(1,Math.floor(m));
+  }
   function updateExport(){
     const px=targetPx(),a=master.height/master.width||1,py=Math.round(px*a);
-    const sp=genTile?genTile.width:0;          // pixels the redraw actually has
+    const sp=srcPxFor(repeatOf());
     const size=a===1?`${cmIn.value}cm`:`${cmIn.value} × ${(cmIn.value*a).toFixed(1)}cm`;
     exportLine.textContent=`${px} × ${py} px  ·  ${size} @ ${dpiIn.value}dpi`;
-    const under=px>sp*1.25;
+    const m=maxCrispCm();
+    const under=px>sp*cellsAcross()*1.02;
     exportWarn.hidden=!under;
-    if(under)exportWarn.textContent=`The redraw has ${sp}px — lower the tile size or DPI for a crisp print.`;
+    // say the number she can act on, not just that something is wrong
+    if(under)exportWarn.textContent=
+      `The redraw has ${sp}px, so this is enlarged ${(px/(sp*cellsAcross())).toFixed(1)}×. `+
+      `Crisp up to ${m.toFixed(1)}cm at ${dpiIn.value}dpi — press “Fit to detail”.`;
   }
 
   // ---------- settings dump ----------
@@ -618,7 +744,7 @@
   function currentSettings(){
     const rep=repeatOf(),sig=curSig();
     const px=targetPx(),a=master.height/master.width||1;
-    const srcPx=genTile?genTile.width:0;
+    const srcPx=srcPxFor(rep);
     return {
       savedAt:new Date().toISOString(),
       source:{name:imgName||null,w:img?img.naturalWidth:0,h:img?img.naturalHeight:0},
@@ -641,7 +767,8 @@
               masterPx:[master.width,master.height],
               reps:+repsIn.value,seams:seamsIn.checked},
       quality:{sourcePxForTile:srcPx,exportPx:px,
-               undersample:srcPx?+(px/srcPx).toFixed(2):null,
+               cellsAcross:cellsAcross(),maxCrispCm:+maxCrispCm().toFixed(1),
+               undersample:srcPx?+(px/(srcPx*cellsAcross())).toFixed(2):null,
                warning:exportWarn.hidden?null:exportWarn.textContent},
     };
   }

@@ -87,23 +87,15 @@
   .sigcap{display:block;padding:7px 9px 8px}
   .sigcap b{display:block;font-size:12.5px;font-weight:650;line-height:1.3}
 
-  /* ---- chip grids: a picture of the choice, not a radio in a row ---- */
-  .laygrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .laychip{display:block;border:1px solid var(--line);border-radius:9px;background:var(--surface);
-    cursor:pointer;overflow:hidden;transition:.14s}
-  .laychip:hover{border-color:var(--faint)}
-  .laychip:has(input:checked){border-color:var(--indigo);background:var(--indigo-wash);
-    box-shadow:0 0 0 2px var(--indigo)}
-  .laychip:has(input:checked) .sigcap{background:var(--indigo);color:#fff}
-  .laychip canvas{display:block;width:100%;height:70px;background:var(--sunk)}
-  .setgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .setgrid canvas{height:52px;background:var(--surface)}
   .label.sub{margin:16px 0 8px}
+  /* one plain sentence per step saying what the canvas under it is for */
+  .hint{margin:0 0 10px;font-size:12.5px;line-height:1.45;color:var(--muted)}
+  .awaitshot{width:150px;height:150px;border-radius:10px;border:1px solid var(--line);
+    margin-bottom:4px;background:var(--sunk)}
   .labelrow{display:flex;align-items:center;gap:10px}
   .labelrow .label{margin:0}
-  #cropWrap>.labelrow{margin:0 0 10px}
+  #clothBlock>.labelrow,#coreBlock>.labelrow{margin:0 0 10px}
   .labelrow button{flex:0 0 auto}
-  .dials{display:grid;grid-template-columns:1fr}
 
   .choices{display:flex;flex-direction:column;gap:9px}
   .choice{display:flex;gap:11px;align-items:flex-start;border:1px solid var(--line);
@@ -127,14 +119,6 @@
   .choices.row{flex-direction:row;margin-top:12px}
   .choice.slim{padding:7px 12px;align-items:center;flex:1;justify-content:center}
   .choice.slim input{margin-top:0}
-  .motifstrip{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px;min-height:10px}
-  .mchip{width:46px;height:46px;padding:0;border:1px solid var(--line);border-radius:7px;
-    background:#fff;cursor:pointer;overflow:hidden;display:flex;align-items:center;justify-content:center}
-  .mchip canvas{max-width:100%;max-height:100%}
-  .mchip.off{opacity:.34;border-style:dashed;background:var(--sunk)}
-  .mchip:hover{border-color:var(--indigo)}
-  .motifstrip .none{font-size:12px;color:var(--muted)}
-  #ground{width:44px;height:30px;padding:2px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
   .ghost.tiny{padding:5px 10px;font-size:12.5px;margin-left:auto}
   button{flex:1;font:inherit;cursor:pointer;border-radius:9px;transition:.14s;
     font-size:13.5px;padding:10px}
@@ -231,10 +215,6 @@
   .result-name{margin:0;font-family:var(--serif);font-size:18px;font-weight:400;color:var(--ink)}
   .result-note{margin:3px 0 0;font-size:12.5px;line-height:1.45;color:var(--muted);max-width:72ch}
 
-  /* three material chips, one row: what the ink is made of */
-  .matgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .matgrid canvas{height:52px}
-
   @media(min-width:981px){
     body{overflow:hidden}
     .studio{width:100%;max-width:none;height:100vh;margin:0;padding:14px 18px 18px;
@@ -250,30 +230,25 @@
       grid-template-columns:minmax(230px,280px) minmax(360px,1fr) minmax(300px,400px);
       gap:12px;align-items:stretch}
     .bench:has(.control-pane[hidden]){grid-template-columns:minmax(250px,290px) minmax(0,1fr)}
-    /* Cut-outs bring a whole toolkit into the source rail. Widen it from the
-       CENTRE, whose hero canvas is height-limited and has width to spare — the
-       alternative was squeezing the crop down to an unusable strip. */
-    .bench:has(#cutoutSettings:not([hidden])){
-      grid-template-columns:minmax(300px,330px) minmax(300px,1fr) minmax(300px,400px)}
     .rail,.control-pane{min-width:0;min-height:0}
     .source-pane{display:flex;flex-direction:column;gap:10px;overflow:hidden}
     .source-pane .block{padding:12px}
     .source-pane .label{margin-bottom:8px}
-    .source-pane #imgBlock,.source-pane #materialBlock{flex:none}
-    /* the crop gives up height when a material brings settings with it — when
-       you are tuning cut-outs you are not fine-tuning the crop */
-    .source-pane:has(#cutoutSettings:not([hidden])) #cropWrap{flex:0 1 auto}
-    .source-pane:has(#cutoutSettings:not([hidden])) .cropframe{min-height:150px}
-    #materialBlock{overflow:hidden}
-    #materialRow{margin-bottom:10px}
-    #redrawSettings .genbtn{margin-top:10px}
-    #cropWrap>.labelrow{margin:0 0 8px}
-    #cropWrap{flex:1;min-height:0;display:flex;flex-direction:column}
-    #cropWrap .cropframe{flex:1;min-height:0}
-    #cropWrap .cropframe canvas{width:auto;height:auto;max-width:100%;max-height:100%;
-      object-fit:contain}
-    #cropWrap .field{margin-top:9px}
-    #cropWrap .btnrow{margin-top:10px}
+    #clothBlock>.labelrow,#coreBlock>.labelrow{margin:0 0 8px}
+    /* Both step blocks are the same shape: a canvas that takes the leftover
+       height, with its controls under it. Only one is ever visible. */
+    #clothBlock,#coreBlock{flex:1;min-height:0;display:flex;flex-direction:column}
+    #clothBlock .cropframe,#coreBlock .cropframe{flex:1;min-height:0}
+    #clothBlock .cropframe canvas,#coreBlock .cropframe canvas{
+      width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain}
+    #clothBlock .field,#coreBlock .field{margin-top:9px}
+    #clothBlock .btnrow,#coreBlock .btnrow{margin-top:10px}
+    /* the rail blocks are flex columns, so a direct-child button would stretch
+       to eat all the height the canvas should have had */
+    #clothBlock>button,#coreBlock>button{flex:none}
+    #clothBlock .genbtn{margin-top:10px}
+    #clothBlock .hint,#coreBlock .hint,#clothBlock .genstatus{flex:none}
+    #coreBlock .genresults{flex:none}
 
     .bolt{position:static;top:auto;min-width:0;min-height:0;padding:12px;
       display:flex;flex-direction:column}
@@ -327,30 +302,10 @@
     #methodBlock .sigchip:has(input:checked) .sigcap{background:var(--indigo);color:#fff}
     .sigcap{padding:4px 6px 5px}
     .sigcap b{font-size:12.5px;line-height:1.2}
-    .laygrid{gap:6px}
-    /* five sets, one row — the rail is widened above precisely so the captions
-       ("Straight", "Diamond") are not clipped at 12px */
-    .setgrid{grid-template-columns:repeat(5,minmax(0,1fr))}
-    .setgrid .sigcap{padding:3px 2px 4px;text-align:center}
-    .setgrid .sigcap b{font-size:12px;letter-spacing:-.015em}
     .label.sub{margin:12px 0 6px}
     .labelrow{margin:11px 0 6px}
     .genbtn{padding:10px}
     .genstatus{margin-top:8px}
-    /* the lifted shapes are a picker too — bigger, but bounded so a photo that
-       yields a dozen motifs can never push the dials below the fold */
-    .motifstrip{margin-top:8px;max-height:106px;overflow:auto}
-    .mchip{width:46px;height:46px}
-    .setgrid canvas{height:44px}
-    #scatterBlock .field{margin-top:9px}
-    /* four dials, two up: name and value on top, slider under — the whole
-       placement set stays in view on a laptop instead of scrolling out */
-    .dials{grid-template-columns:1fr 1fr;gap:2px 12px;margin-top:8px}
-    .dials .field{display:grid;grid-template-columns:1fr auto;align-items:baseline;
-      gap:0 6px;margin-top:6px}
-    .dials .field label{min-width:0;font-size:12px}
-    .dials .field output{min-width:0;text-align:right;font-size:12px}
-    .dials .field input[type=range]{grid-column:1/-1;margin-top:2px}
   }
 
   @media(min-width:981px) and (max-height:850px){
@@ -360,19 +315,7 @@
     .stage canvas{max-width:62px;max-height:62px}
     .sigcap{padding:2px 5px 3px}
     .sigcap b{font-size:12px;line-height:1.15}
-    /* short screens: buy back the last rows so the dials stay in view. The type
-       sizes are NOT part of this budget — legibility is the point; spacing is
-       what gives. */
-    .mchip{width:40px;height:40px}
-    .motifstrip{max-height:64px;margin-top:6px}
-    .setgrid canvas{height:30px}
-    .source-pane:has(#cutoutSettings:not([hidden])) .cropframe{min-height:120px}
-    #cutoutSettings .field{margin-top:5px}
-    #ground{height:24px}
     .ghost.tiny{padding:4px 9px}
-    .dials{gap:0 12px}
-    .dials .field,#scatterBlock .field{margin-top:5px}
-    .dials .field label,.dials .field output{line-height:1.25}
     .labelrow{margin:6px 0 4px}
     #sizeBlock .savegroup{margin-top:4px}
     #sizeBlock .savegroup button{padding:6px}

@@ -19,10 +19,15 @@
 
   <main class="bench" id="workspace">
 
-    <!-- SOURCE: always stays beside the live result -->
-    <section class="rail source-pane" aria-label="Source and crop">
+    <!-- ONE PATH, TWO STEPS. The left rail is a single canvas doing one job at a
+         time, because the confusing version showed the crop of the ORIGINAL
+         photo while the result came from the redraw — two pictures, one of them
+         no longer in use, and no way to tell which was which.
+         Step 1 chooses what the model redraws. Step 2 places the core on what it
+         drew back. "Redraw again" goes back to step 1. -->
+    <section class="rail source-pane" aria-label="Cloth and core">
       <!-- the drop box is setup only; once a photo is in, it gives its whole
-           block back to the crop and "Change photo" takes over -->
+           block back to step 1 and "Change photo" takes over -->
       <div class="block" id="imgBlock">
         <label class="drop" id="drop">
           <input type="file" id="file" accept="image/png,image/jpeg" hidden>
@@ -30,13 +35,18 @@
         </label>
       </div>
 
-      <div class="block" id="cropWrap" hidden>
+      <!-- STEP 1 — the cloth: choose what the model redraws -->
+      <div class="block" id="clothBlock" hidden>
         <div class="labelrow">
-          <p class="label">Crop</p>
+          <p class="label">Step 1 · Your cloth</p>
+          <!-- only once there is a redraw to go back TO: without it, "Redraw
+               again" was a one-way door and changing your mind cost a redraw -->
+          <button type="button" id="backToCore" class="ghost tiny" hidden>Back to the core</button>
           <button type="button" id="changePhoto" class="ghost tiny">Change photo</button>
         </div>
+        <p class="hint">Put the box over a patch of the fabric — the pattern, not the whole garment.</p>
         <div class="cropframe"><canvas id="crop" tabindex="0"
-             aria-label="Crop box — drag it, or nudge it with the arrow keys. Drag inside the outlined core to choose which part of the crop the repeat is built from."></canvas></div>
+             aria-label="Crop box — drag it, or nudge it with the arrow keys"></canvas></div>
         <div class="field">
           <label for="cropSize">size</label>
           <input type="range" id="cropSize" min="10" max="100" value="82">
@@ -46,97 +56,36 @@
           <button type="button" id="autoTrim" class="ghost">Auto-trim</button>
           <button type="button" id="resetCrop" class="ghost">Reset</button>
         </div>
+        <div class="field">
+          <label for="strength">amount</label>
+          <input type="range" id="strength" min="0" max="100" value="30">
+          <output id="strengthVal">subtle</output>
+        </div>
+        <button type="button" class="solid genbtn" id="genBtn">Redraw this cloth</button>
+        <p class="genstatus" id="genStatus">The model draws your fabric flat and clean. About 20 seconds.</p>
       </div>
 
-      <!-- AXIS 1 — MATERIAL: what the ink is made of. It lives beside the source
-           because that is what it is about, and it leaves the whole right-hand
-           column to the repeat picker. -->
-      <div class="block" id="materialBlock" hidden>
-        <p class="label" id="materialHead">Made from</p>
-        <div class="laygrid matgrid" id="materialRow">
-          <label class="laychip" title="Your crop exactly as photographed">
-            <input type="radio" name="material" value="photo" checked hidden>
-            <canvas width="128" height="128"></canvas><span class="sigcap"><b>The photo</b></span></label>
-          <label class="laychip" title="Shapes lifted off the cloth onto a flat ground">
-            <input type="radio" name="material" value="cutouts" hidden>
-            <canvas width="128" height="128"></canvas><span class="sigcap"><b>Cut-outs</b></span></label>
-          <label class="laychip" title="The fabric redrawn flat and clean by the model">
-            <input type="radio" name="material" value="redraw" hidden>
-            <canvas width="128" height="128"></canvas><span class="sigcap"><b>Redrawn</b></span></label>
+      <!-- STEP 2 — the core: what the repeat is actually built from. This canvas
+           shows the REDRAWN cloth, never the photograph, so the outline is
+           always on the image it belongs to. -->
+      <div class="block" id="coreBlock" hidden>
+        <div class="labelrow">
+          <p class="label">Step 2 · The core</p>
+          <button type="button" id="redrawAgain" class="ghost tiny">Redraw again</button>
         </div>
-
-        <!-- redraw settings -->
-        <div id="redrawSettings" hidden>
-          <div class="field">
-            <label for="strength">amount</label>
-            <input type="range" id="strength" min="0" max="100" value="30">
-            <output id="strengthVal">subtle</output>
-          </div>
-          <button type="button" class="solid genbtn" id="genBtn">Redraw this fabric</button>
-          <p class="genstatus" id="genStatus">Takes about 30–60 seconds. Make a few and pick your favourite.</p>
-          <div class="genresults" id="genResults" hidden aria-label="Redraws — pick one"></div>
+        <p class="hint" id="coreHint">Everything is built from the outlined part. Drag it to choose.</p>
+        <div class="cropframe"><canvas id="coreCanvas" tabindex="0"
+             aria-label="The core — drag it over the redrawn cloth, or nudge it with the arrow keys"></canvas></div>
+        <div class="btnrow">
+          <button type="button" id="centreCore" class="ghost">Centre the core</button>
         </div>
-
-        <!-- cut-out settings: how the shapes are lifted and laid out. This is
-             material, not repeat — the repeat picker then acts on the result. -->
-        <div id="cutoutSettings" hidden>
-          <div class="field">
-            <label for="keyTol">lift</label>
-            <input type="range" id="keyTol" min="12" max="90" value="42">
-            <output id="keyTolVal">42</output>
-          </div>
-          <div class="motifstrip" id="motifStrip"></div>
-          <div class="field">
-            <label for="ground">ground</label>
-            <input type="color" id="ground" value="#f2ede4">
-            <button type="button" id="groundReset" class="ghost tiny">from photo</button>
-          </div>
-          <div class="labelrow">
-            <p class="label sub">Set</p>
-            <button type="button" id="reroll" class="ghost tiny" disabled
-                    title="Re-roll the loose variation">Shuffle</button>
-          </div>
-          <div class="laygrid setgrid" id="slayoutRow">
-            <label class="laychip" title="Straight rows and columns"><input type="radio" name="slayout" value="grid" checked hidden>
-              <canvas width="120" height="120"></canvas><span class="sigcap"><b>Straight</b></span></label>
-            <label class="laychip" title="Half-drop: every other column drops half a step"><input type="radio" name="slayout" value="drop" hidden>
-              <canvas width="120" height="120"></canvas><span class="sigcap"><b>Drop</b></span></label>
-            <label class="laychip" title="Half-brick: every other row shifts half a step"><input type="radio" name="slayout" value="brick" hidden>
-              <canvas width="120" height="120"></canvas><span class="sigcap"><b>Brick</b></span></label>
-            <label class="laychip" title="Diamond set: the grid plus its centres"><input type="radio" name="slayout" value="diamond" hidden>
-              <canvas width="120" height="120"></canvas><span class="sigcap"><b>Diamond</b></span></label>
-            <label class="laychip" title="Columns, one motif each"><input type="radio" name="slayout" value="stripe" hidden>
-              <canvas width="120" height="120"></canvas><span class="sigcap"><b>Stripe</b></span></label>
-          </div>
-          <div class="dials">
-            <div class="field">
-              <label for="acrossS">across</label>
-              <input type="range" id="acrossS" min="2" max="8" value="4">
-              <output id="acrossSVal">4</output>
-            </div>
-            <div class="field">
-              <label for="sizeS">size</label>
-              <input type="range" id="sizeS" min="30" max="160" value="90">
-              <output id="sizeSVal">90%</output>
-            </div>
-            <div class="field">
-              <label for="turnS">turn</label>
-              <input type="range" id="turnS" min="0" max="90" value="0">
-              <output id="turnSVal">upright</output>
-            </div>
-            <div class="field">
-              <label for="looseS">loose</label>
-              <input type="range" id="looseS" min="0" max="100" value="0">
-              <output id="looseSVal">exact</output>
-            </div>
-          </div>
-        </div>
+        <p class="label sub">Your redraws</p>
+        <div class="genresults" id="genResults" aria-label="Redraws — pick one"></div>
       </div>
     </section>
 
-    <!-- THE BOLT: live result stays in view while the source frame moves -->
+    <!-- THE BOLT: live result -->
     <section class="bolt" id="bolt" aria-label="Live pattern result">
-      <!-- what you are looking at, said plainly, beside the thing itself -->
       <div class="bolt-head">
         <div>
           <p class="label">Live result</p>
@@ -153,9 +102,18 @@
           <circle cx="48.5" cy="48.5" r="3" fill="var(--thread)"/>
         </svg>
         <h2>Start with a photo of your fabric</h2>
-        <p>Move the crop over the source, choose a method, and see the print update beside it.</p>
+        <p>Crop to a patch of the pattern, let the model redraw it clean, then pick a repeat.</p>
         <button type="button" class="solid welcome-btn" id="welcomeBtn">Choose a photo</button>
         <p class="welcome-hint">or drop it anywhere here</p>
+      </div>
+
+      <!-- waiting state: a photo is in, but nothing has been redrawn yet, so
+           there is no print to show. Saying so beats showing a repeat of the
+           photograph and letting her think that is the result. -->
+      <div class="welcome" id="awaiting" hidden>
+        <canvas id="awaitShot" class="awaitshot" aria-hidden="true"></canvas>
+        <h2>Redraw the cloth to make a print</h2>
+        <p>The model draws your crop flat and clean. Repeats appear once it is back.</p>
       </div>
 
       <div class="frame" id="frame" hidden>
@@ -177,11 +135,15 @@
           <input type="checkbox" id="seams">
           <span>show seams</span>
         </label>
+        <!-- every value that decided this image, as JSON, so a saved file can be
+             matched to what made it -->
+        <button type="button" id="copySettings" class="ghost"
+                title="Copy every setting behind this image as JSON">Copy settings</button>
       </div>
 
-      <!-- the core she picks → the one tile that gets exported. (There was a
-           third stage showing the tile repeated; the hero above IS that, at
-           eight times the size, so it only added a thing to look at.) -->
+      <!-- the core → the one tile that gets exported. (There was a third stage
+           showing the tile repeated; the hero above IS that, at eight times the
+           size, so it only added a thing to look at.) -->
       <div class="stages" id="stages" hidden aria-label="From the core to the exported tile">
         <figure class="stage" id="stageCoreFig">
           <canvas id="stageCore" width="128" height="128"></canvas>
@@ -195,16 +157,15 @@
       </div>
     </section>
 
-    <!-- REPEAT + OUTPUT -->
+    <!-- STEP 3 — the repeat, and the file. Hidden until there is a redraw to
+         repeat: an empty picker invites a choice that cannot be made yet. -->
     <aside class="control-pane" id="controlPane" aria-label="Repeat and output controls" hidden>
-      <!-- AXIS 2 — REPEAT: how the material is laid down. Every option here is
-           seamless by construction, and every one works on every material. -->
       <div class="block" id="methodBlock">
-        <p class="label">Repeat</p>
+        <p class="label">Step 3 · Repeat</p>
         <div class="sigrid" id="sigrid"></div>
       </div>
 
-      <div class="block" id="sizeBlock" hidden>
+      <div class="block" id="sizeBlock">
         <p class="label">Print size</p>
         <div class="nums">
           <div class="field num">
@@ -236,7 +197,6 @@
   </main>
 
   <canvas id="master" hidden></canvas>
-  <canvas id="work" hidden></canvas>
   <canvas id="srcDisp" hidden></canvas>
 </div>
 

@@ -105,6 +105,36 @@ Container class with sleepAfter, GEMINI_API_KEY as a Worker secret injected
 into the container env, and a same-origin check on /refine. See git-less
 history: worker/index.ts + Dockerfile as of 2026-07-22.
 
+## Cut-outs: fold them back into the one path
+
+Removed from the UI 2026-07-31 with the material axis, when the app became ONE
+path (photo → crop → redraw → core → repeat). The code is not in app.js any
+more; it is at `git show core-axis:app.js` — `extractMotifs`, `latticeCells`,
+`computePlacements`, `drawCutouts`, `corePlacements`, `drawCutoutsInCore`, plus
+the `#cutoutSettings` markup and `.laychip`/`.motifstrip` CSS at that revision.
+Everything it learned is worth keeping:
+
+- Cut-outs must be MOTIFS, not the garment. `extractMotifs` rejects components
+  too small to print, larger than a third of the crop, or spanning >85% of it —
+  otherwise a photo of a dress on a pale background keys out as ONE blob and the
+  print becomes repeated dress silhouettes.
+- Every cut-out shares ONE scale factor. Scaling each shape to fill its own cell
+  normalised them all to one size, so the smallest was upscaled hardest — that
+  was the "cheap, low-res" look, and the print lost the size relationships the
+  cloth has.
+- Colour decontamination: an edge pixel is a blend of the motif and the ground it
+  was photographed on, so composite it onto a NEW ground and the old one shows as
+  a halo. Solve the blend back out.
+- Placing sprites strictly INSIDE the core and letting the signature replicate
+  them beats folding a composed sheet (which slices whatever straddled the
+  boundary) — and it makes the tile exactly seamless, because the core then meets
+  its edges in nothing but ground.
+
+**What the better version has to do to earn its way back:** not be a second
+material. The obvious shape is a step between the redraw and the repeat — lift
+shapes off the REDRAWN cloth, which is flat and clean and keys out far better
+than a photograph ever did, and set them on a ground. That keeps one path.
+
 ## Other parked ideas
 - ~~Min-cut / jagged seam for Plain repeat on photos~~ — **done 2026-07-27**, it
   is the "Plain" repeat (`seamlessCell`).

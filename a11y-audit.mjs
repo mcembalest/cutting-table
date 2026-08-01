@@ -21,9 +21,18 @@ fs.mkdirSync(SHOT, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 await page.goto(`http://localhost:${PORT}/`);
+// The model is stubbed locally so step 2 exists to be measured, without
+// spending the key.
+await page.route('**/generate', route => route.fulfill({
+  status: 200, contentType: 'application/json',
+  body: JSON.stringify({ b64: fs.readFileSync(path.join(REPO, 'test_images', 'flower.png')).toString('base64'), mime: 'image/png' }),
+}));
 await page.setInputFiles('#file', path.join(REPO, 'test_images', 'red_floral.png'));
-await page.waitForFunction(() => !document.getElementById('frame').hidden);
-await page.waitForTimeout(500);
+await page.waitForFunction(() => !document.getElementById('clothBlock').hidden);
+await page.waitForTimeout(400);
+await page.click('#genBtn');
+await page.waitForSelector('#genResults .genthumb', { timeout: 15000 });
+await page.waitForTimeout(400);
 
 const MEASURE = () => {
   const srgb = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
@@ -68,23 +77,22 @@ const MEASURE = () => {
   return out;
 };
 
-// every material panel, at a roomy and a cramped height — the compact overrides
-// that kick in on short screens are exactly where small type hides
-const setMaterial = async v => {
-  await page.click(`label:has(input[name=material][value="${v}"])`);
+// both steps of the one path, at a roomy and a cramped height — the compact
+// overrides that kick in on short screens are exactly where small type hides
+const setStep = async v => {
+  const btn = v === 'cloth' ? '#redrawAgain' : '#backToCore';
+  if (await page.isVisible(btn)) { await page.click(btn); await page.waitForTimeout(350); }
 };
 const rows = [];
 for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 780 }]) {
   await page.setViewportSize(vp);
-  for (const view of ['photo', 'redraw', 'cutouts']) {
-    await setMaterial(view);
-    await page.waitForTimeout(view === 'cutouts' ? 1300 : 350);
+  for (const view of ['core', 'cloth']) {
+    await setStep(view);
     for (const r of await page.evaluate(MEASURE)) rows.push({ ...r, view, vp: `${vp.width}×${vp.height}` });
   }
 }
 await page.setViewportSize({ width: 1440, height: 900 });
-await setMaterial('photo');
-await page.waitForTimeout(300);
+await setStep('core');
 const bad = rows.filter(r => r.failsContrast || r.tooSmall);
 const seen = new Set();
 const uniq = bad.filter(r => { const k = r.view + r.where + r.size + r.contrast; if (seen.has(k)) return false; seen.add(k); return true; });

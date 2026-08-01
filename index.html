@@ -79,8 +79,19 @@
         <div class="btnrow">
           <button type="button" id="centreCore" class="ghost">Centre the core</button>
         </div>
-        <p class="label sub">Your redraws</p>
-        <div class="genresults" id="genResults" aria-label="Redraws — pick one"></div>
+        <!-- the photograph does not vanish once it has been redrawn: it is what
+             the result is judged against, and it is the way back to step 1 -->
+        <div class="striprow">
+          <div>
+            <p class="label sub">Your photo</p>
+            <button type="button" id="photoThumb" class="genthumb"
+                    title="Back to step 1"><canvas width="52" height="52"></canvas></button>
+          </div>
+          <div class="grow">
+            <p class="label sub">Your redraws</p>
+            <div class="genresults" id="genResults" aria-label="Redraws — pick one"></div>
+          </div>
+        </div>
       </div>
     </section>
 

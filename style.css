@@ -90,6 +90,9 @@
   .label.sub{margin:16px 0 8px}
   /* one plain sentence per step saying what the canvas under it is for */
   .hint{margin:0 0 10px;font-size:12.5px;line-height:1.45;color:var(--muted)}
+  .striprow{display:flex;gap:14px;align-items:flex-start}
+  .striprow .grow{flex:1;min-width:0}
+  .striprow .label.sub{margin-top:0}
   .awaitshot{width:150px;height:150px;border-radius:10px;border:1px solid var(--line);
     margin-bottom:4px;background:var(--sunk)}
   .labelrow{display:flex;align-items:center;gap:10px}

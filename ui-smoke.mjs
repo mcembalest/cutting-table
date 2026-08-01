@@ -102,6 +102,24 @@ const showsRedraw = await page.evaluate(() => {
   .push(`step 2 shows the redraw, not the photo: colour distance ${showsRedraw.d}`);
 await page.screenshot({ path: path.join(SHOT, 'step2-core.png') });
 
+// The repeat chips must be PAINTED the moment the pane appears. They used to be
+// blank until something else invalidated the thumbnail key, because the forced
+// redraw fired while the pane was still hidden and banked the key anyway.
+const chips = await page.evaluate(() => {
+  const out = { total: 0, blank: 0 };
+  for (const cv of document.querySelectorAll('#sigrid canvas')) {
+    if (!cv.offsetParent) continue;
+    out.total++;
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let mn = 255, mx = 0;
+    for (let i = 0; i < d.length; i += 4 * 31) { const l = d[i]; if (l < mn) mn = l; if (l > mx) mx = l; }
+    if (mx - mn < 8) out.blank++;
+  }
+  return out;
+});
+(chips.total >= 19 && chips.blank === 0 ? ok : bad)
+  .push(`repeat chips painted on arrival: ${chips.total - chips.blank}/${chips.total}`);
+
 // --- 3. every repeat wraps ------------------------------------------------
 // a tile is only valid if it WRAPS: the jump across the edge must not exceed
 // the jumps the tile already makes inside itself

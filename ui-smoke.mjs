@@ -180,6 +180,32 @@ const wrapAfterMove = await wrapCheck();
 await page.click('#centreCore');
 await page.waitForTimeout(200);
 
+// --- 4b. the crop still drags -------------------------------------------
+// Both rail canvases share one `draggable`, so this covers the other half of it.
+// crop.cx is read back off the settings dump rather than poked at directly.
+const cropCx = async () => {
+  await page.click('#copySettings');
+  await page.waitForTimeout(180);
+  return JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).crop.cx;
+};
+await page.click('#redrawAgain');
+await page.waitForTimeout(250);
+const cxBefore = await cropCx();
+await page.evaluate(async () => {
+  const cv = document.getElementById('crop'), r = cv.getBoundingClientRect();
+  cv.dispatchEvent(new MouseEvent('mousedown',
+    { clientX: r.left + r.width * 0.5, clientY: r.top + r.height * 0.5, bubbles: true }));
+  window.dispatchEvent(new MouseEvent('mousemove',
+    { clientX: r.left + r.width * 0.28, clientY: r.top + r.height * 0.5, bubbles: true }));
+  window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  await new Promise(z => setTimeout(z, 200));
+});
+const cxAfter = await cropCx();
+(cxAfter < cxBefore - 5 ? ok : bad)
+  .push(`crop drags left: cx ${cxBefore} → ${cxAfter}`);
+await page.evaluate(() => document.querySelector('#genResults .genthumb').click());
+await page.waitForTimeout(250);
+
 // --- 5. overlap + overflow ------------------------------------------------
 async function geometry(tag) {
   const r = await page.evaluate(() => {

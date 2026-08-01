@@ -150,24 +150,33 @@
     const px=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
     const py=(ev.touches?ev.touches[0].clientY:ev.clientY)-r.top;
     return {x:px*(cv.width/r.width),y:py*(cv.height/r.height)};};
-  // drag the crop
-  let cropDrag=false,coff={x:0,y:0};
-  const cropStart=ev=>{ev.preventDefault();cropDrag=true;const p=evPos(cropCanvas,ev);
-    coff={x:p.x-crop.cx,y:p.y-crop.cy};};
-  const cropMove=ev=>{if(!cropDrag)return;ev.preventDefault();const p=evPos(cropCanvas,ev);
-    crop.cx=p.x-coff.x;crop.cy=p.y-coff.y;clampCrop();render();};
-  cropCanvas.addEventListener('mousedown',cropStart);
-  cropCanvas.addEventListener('touchstart',cropStart,{passive:false});
-  cropCanvas.addEventListener('touchmove',cropMove,{passive:false});
-  cropCanvas.addEventListener('touchend',()=>{cropDrag=false;});
+  // Both rail canvases drag the same way, so they share one implementation:
+  // mouse and touch, with move/up on the WINDOW so a fast drag that leaves the
+  // canvas keeps tracking. `grab` decides whether a press starts a drag at all —
+  // the core only moves when the press lands inside its outline.
+  function draggable(cv,grab,move){
+    let on=false,last={x:0,y:0};
+    const start=ev=>{const p=evPos(cv,ev);if(!grab(p))return;
+      ev.preventDefault();on=true;last=p;};
+    const drag=ev=>{if(!on)return;ev.preventDefault();
+      const p=evPos(cv,ev);move(p.x-last.x,p.y-last.y);last=p;render();};
+    const end=()=>{on=false;};
+    cv.addEventListener('mousedown',start);
+    cv.addEventListener('touchstart',start,{passive:false});
+    cv.addEventListener('touchmove',drag,{passive:false});
+    cv.addEventListener('touchend',end);
+    window.addEventListener('mousemove',drag);
+    window.addEventListener('mouseup',end);
+  }
+  draggable(cropCanvas,()=>true,(dx,dy)=>{crop.cx+=dx;crop.cy+=dy;clampCrop();});
   // Dragging is coarse — a mouse move is at best a display pixel, which is three
   // or four source pixels. Arrows nudge one display pixel, Shift ten.
   cropCanvas.addEventListener('keydown',ev=>{
-    const step=ev.shiftKey?10:1;
+    const n=ev.shiftKey?10:1;      // NB: `step` is the rail's current step
     const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[ev.key];
     if(!d)return;
     ev.preventDefault();
-    crop.cx+=d[0]*step;crop.cy+=d[1]*step;clampCrop();render();
+    crop.cx+=d[0]*n;crop.cy+=d[1]*n;clampCrop();render();
   });
   cropSizeIn.addEventListener('input',()=>{cropSizeVal.textContent=cropSizeIn.value+'%';
     crop.side=Math.min(disp.w,disp.h)*(+cropSizeIn.value/100);clampCrop();render();});
@@ -260,17 +269,8 @@
     if(su>1e-6)core.u=clamp01(core.u+dx/(RAIL*su));
     if(sv>1e-6)core.v=clamp01(core.v+dy/(RAIL*sv));
   }
-  let coreDrag=false,klast={x:0,y:0};
-  const coreStart=ev=>{if(!corePts)return;ev.preventDefault();
-    coreDrag=true;klast=evPos(coreCanvas,ev);};
-  const coreMove=ev=>{if(!coreDrag)return;ev.preventDefault();
-    const p=evPos(coreCanvas,ev);nudgeCore(p.x-klast.x,p.y-klast.y);klast=p;render();};
-  coreCanvas.addEventListener('mousedown',coreStart);
-  coreCanvas.addEventListener('touchstart',coreStart,{passive:false});
-  coreCanvas.addEventListener('touchmove',coreMove,{passive:false});
-  coreCanvas.addEventListener('touchend',()=>{coreDrag=false;});
+  draggable(coreCanvas,inCore,nudgeCore);
   coreCanvas.addEventListener('mousemove',ev=>{
-    if(coreDrag)return;
     coreCanvas.style.cursor=inCore(evPos(coreCanvas,ev))?'grab':'default';
   });
   coreCanvas.addEventListener('keydown',ev=>{
@@ -284,9 +284,6 @@
   $('redrawAgain').addEventListener('click',()=>{setStep('cloth');render();});
   $('backToCore').addEventListener('click',()=>{setStep('core');render();});
   photoThumb.addEventListener('click',()=>{setStep('cloth');render();});
-  // shared pointer handlers: one listener pair for both canvases
-  window.addEventListener('mousemove',ev=>{cropMove(ev);coreMove(ev);});
-  window.addEventListener('mouseup',()=>{cropDrag=false;coreDrag=false;});
 
   // Which step the rail shows. Thumbnails are drawn at their box size, so a rail
   // that changes width would leave them stale — hence the forced redraw.
